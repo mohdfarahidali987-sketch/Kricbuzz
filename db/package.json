@@ -1,20 +1,19 @@
 {
   "name": "db",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
   "scripts": {
-    "contract:emit": "prisma contract emit"
+    "test": "echo \"Error: no test specified\" && exit 1"
   },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "prisma": "8.0.0-rc.45"
+    "prisma": "^6.19.3"
   },
   "dependencies": {
-    "@prisma/orm-family-sql": "8.0.0-rc.29",
-    "@prisma/orm-framework": "8.0.0-rc.29",
-    "@prisma/orm-postgres": "8.0.0-rc.29",
-    "@prisma/orm-target-postgres": "8.0.0-rc.29",
-    "@prisma/orm-toolchain": "8.0.0-rc.29"
+    "@prisma/client": "^6.19.3"
   }
 }

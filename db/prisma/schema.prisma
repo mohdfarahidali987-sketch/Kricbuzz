@@ -1,0 +1,81 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Match {
+  id                 String             @id @default(cuid())
+  homeTeam           String
+  awayTeam           String
+  format             String
+  venue              String
+  status             String             @default("SCHEDULED")
+  runs               Int                @default(0)
+  wickets            Int                @default(0)
+  overs              String             @default("0.0")
+  runRate            Float              @default(0)
+  balls              Ball[]
+  predictions        Prediction[]
+  chatMessages       ChatMessage[]
+  leaderboardEntries LeaderboardEntry[]
+}
+
+model Ball {
+  id      String @id @default(cuid())
+  matchId String
+  seq     Int
+  runs    Int
+  match   Match  @relation(fields: [matchId], references: [id])
+
+  @@unique([matchId, seq])
+}
+
+model Prediction {
+  id      String @id @default(cuid())
+  matchId String
+  innings Int
+  over    Int
+  bucket  String
+  match   Match  @relation(fields: [matchId], references: [id])
+
+  @@index([matchId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  matchId   String
+  text      String
+  createdAt DateTime @default(now())
+  match     Match    @relation(fields: [matchId], references: [id])
+
+  @@index([matchId])
+}
+
+model LeaderboardEntry {
+  id      String @id @default(cuid())
+  matchId String
+  name    String
+  points  Int    @default(0)
+  match   Match  @relation(fields: [matchId], references: [id])
+
+  @@index([matchId, points])
+}
