@@ -2,6 +2,7 @@ import express from "express";
 import type { ErrorRequestHandler } from "express";
 import { createRoutes } from "./routes/index.js";
 import { routeServices, ServiceUnavailableError } from "./services/unavailable.js";
+import "dotenv/config";
 
 const app = express();
 const port = Number(process.env["PORT"] ?? 3000);
