@@ -1,0 +1,20 @@
+{
+  "name": "db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "contract:emit": "prisma contract emit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "prisma": "8.0.0-rc.45"
+  },
+  "dependencies": {
+    "@prisma/orm-family-sql": "8.0.0-rc.29",
+    "@prisma/orm-framework": "8.0.0-rc.29",
+    "@prisma/orm-postgres": "8.0.0-rc.29",
+    "@prisma/orm-target-postgres": "8.0.0-rc.29",
+    "@prisma/orm-toolchain": "8.0.0-rc.29"
+  }
+}

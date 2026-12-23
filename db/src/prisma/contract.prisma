@@ -1,0 +1,91 @@
+// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+}
+
+enum FanRole {
+  FAN
+  ADMIN
+}
+
+enum PredictionBucket {
+  ZERO_TO_FIVE
+  SIX_TO_TEN
+  ELEVEN_PLUS
+}
+
+model Fan {
+  id           Int           @id @default(autoincrement())
+  email        String        @unique
+  name         String
+  role         FanRole       @default(FAN)
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+  createdAt    DateTime      @default(now()) @onCreate(now())
+  updatedAt    temporal.UpdatedAt
+}
+
+model Match {
+  id           String        @id
+  homeTeam     String
+  awayTeam     String
+  format       String
+  venue        String
+  status       MatchStatus   @default(SCHEDULED)
+  balls        Ball[]
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+  createdAt    DateTime      @default(now()) @onCreate(now())
+}
+
+model Ball {
+  id         Int      @id @default(autoincrement())
+  matchId    String
+  match      Match    @relation(fields: [matchId], references: [id])
+  seq        Int
+  innings    Int      @default(1)
+  over       Int
+  runs       Int
+  extraRuns  Int      @default(0)
+  legal      Boolean  @default(true)
+  wicket     Boolean  @default(false)
+  batter     String
+  bowler     String
+  commentary String?
+  createdAt  DateTime @default(now()) @onCreate(now())
+
+  @@unique([matchId, seq])
+}
+
+model Prediction {
+  id      Int              @id @default(autoincrement())
+  matchId String
+  match   Match            @relation(fields: [matchId], references: [id])
+  fanId   Int
+  fan     Fan              @relation(fields: [fanId], references: [id])
+  innings Int
+  over    Int
+  bucket  PredictionBucket
+  points  Int              @default(0)
+  scored  Boolean          @default(false)
+
+  @@unique([matchId, fanId, innings, over])
+}
+
+model ChatMessage {
+  id        Int      @id @default(autoincrement())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id])
+  fanId     Int
+  fan       Fan      @relation(fields: [fanId], references: [id])
+  text      String
+  createdAt DateTime @default(now()) @onCreate(now())
+}
