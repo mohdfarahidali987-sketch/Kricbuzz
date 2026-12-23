@@ -9,7 +9,8 @@ export function askRoutes(service: AskService) {
       res.status(400).json({ error: "question is required" });
       return;
     }
-    res.json({ answer: await service.ask(req.params.id, question.trim()) });
+    res.json({ 
+      answer: await service.ask(req.params.id, question.trim()) });
   });
   return router;
 }

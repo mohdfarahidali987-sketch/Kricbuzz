@@ -3,6 +3,7 @@ import { predictionService } from "./prediction.service.js";
 import { matchService } from "./match.service.js"
 import { chatService } from "./chat.service.js";
 import { leaderboardService } from "./leaderboard.service.js";
+import { askService } from "./ask.service.js";
  
 export class ServiceUnavailableError extends Error {
   constructor() {
@@ -19,5 +20,5 @@ export const routeServices: RouteServices = {
    predictions:predictionService,
   leaderboard:  leaderboardService,
   chat:chatService,
-  ask: { ask: pendingService },
+  ask: askService
 };

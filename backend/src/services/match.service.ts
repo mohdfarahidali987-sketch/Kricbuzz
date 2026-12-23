@@ -1,6 +1,6 @@
 import type { MatchService } from "../routes/contracts.js";
 
-const matches = [
+ export const matches = [
   {
     id: "demo",
     homeTeam: "India",
