@@ -2,6 +2,7 @@ import type { RouteServices } from "../routes/contracts.js";
 import { predictionService } from "./prediction.service.js";
 import { matchService } from "./match.service.js"
 import { chatService } from "./chat.service.js";
+import { leaderboardService } from "./leaderboard.service.js";
  
 export class ServiceUnavailableError extends Error {
   constructor() {
@@ -16,7 +17,7 @@ function pendingService(): never {
 export const routeServices: RouteServices = {
  matches: matchService,
    predictions:predictionService,
-  leaderboard: { get: pendingService },
+  leaderboard:  leaderboardService,
   chat:chatService,
   ask: { ask: pendingService },
 };
