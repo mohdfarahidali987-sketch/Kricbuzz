@@ -15,11 +15,12 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
+  id           String       @id @default(uuid())
+  email        String       @unique
   name         String
   passwordHash String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime     @default(now())
+  predictions  Prediction[]
 }
 
 model Match {
@@ -33,31 +34,67 @@ model Match {
   wickets            Int                @default(0)
   overs              String             @default("0.0")
   runRate            Float              @default(0)
+  currentInnings     Int                @default(1)
+  legalBalls         Int                @default(0)
+  simulatedAt        DateTime?
   balls              Ball[]
   predictions        Prediction[]
   chatMessages       ChatMessage[]
   leaderboardEntries LeaderboardEntry[]
+  overStates         MatchOver[]
 }
 
 model Ball {
-  id      String @id @default(cuid())
-  matchId String
-  seq     Int
-  runs    Int
-  match   Match  @relation(fields: [matchId], references: [id])
+  id         String  @id @default(cuid())
+  matchId    String
+  seq        Int
+  runs       Int
+  extras     Int     @default(0)
+  wicket     Boolean @default(false)
+  isLegal    Boolean @default(true)
+  innings    Int     @default(1)
+  over       Int     @default(0)
+  ballInOver Int     @default(1)
+  event      String?
+  match      Match   @relation(fields: [matchId], references: [id])
 
   @@unique([matchId, seq])
+  @@index([matchId, innings, over])
 }
 
 model Prediction {
-  id      String @id @default(cuid())
-  matchId String
-  innings Int
-  over    Int
-  bucket  String
-  match   Match  @relation(fields: [matchId], references: [id])
+  id       String    @id @default(cuid())
+  matchId  String
+  innings  Int
+  over     Int
+  bucket   String
+  userId   String?
+  points   Int?
+  scoredAt DateTime?
+  user     User?     @relation(fields: [userId], references: [id])
+  match    Match     @relation(fields: [matchId], references: [id])
 
+  @@unique([matchId, userId, innings, over])
   @@index([matchId])
+}
+
+enum OverStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETE
+  CANCELLED
+}
+
+model MatchOver {
+  id         String     @id @default(cuid())
+  matchId    String
+  innings    Int
+  over       Int
+  status     OverStatus @default(OPEN)
+  actualRuns Int?
+  match      Match      @relation(fields: [matchId], references: [id])
+
+  @@unique([matchId, innings, over])
 }
 
 model ChatMessage {
