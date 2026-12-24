@@ -1,8 +1,11 @@
+import "./lib/env.js";
 import express from "express";
 import type { ErrorRequestHandler } from "express";
 import { createRoutes } from "./routes/index.js";
 import { routeServices, ServiceUnavailableError } from "./services/unavailable.js";
-import "dotenv/config";
+import { startBallSimulator } from "./services/simulator.service.js";
+import { prisma } from "./lib/prisma.js";
+import { attachBallWebSocket } from "./realtime/ball-websocket.js";
 
 const app = express();
 const port = Number(process.env["PORT"] ?? 3000);
@@ -19,6 +22,23 @@ const handleServiceError: ErrorRequestHandler = (error: unknown, _req, res, next
 };
 app.use(handleServiceError);
 
-app.listen(port, () => {
+let stopSimulator: (() => Promise<void>) | undefined;
+const server = app.listen(port, () => {
   console.log(`Krikbuzz backend running on http://localhost:${port}`);
+  stopSimulator = startBallSimulator((ball) => stopWebSocket.publish(ball.matchId, ball));
 });
+const stopWebSocket = attachBallWebSocket(server);
+
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await stopSimulator?.();
+  await stopWebSocket();
+  server.close(async () => {
+    await prisma.$disconnect();
+  });
+}
+
+process.once("SIGINT", () => { void shutdown(); });
+process.once("SIGTERM", () => { void shutdown(); });

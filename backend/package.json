@@ -3,21 +3,28 @@
   "version": "1.0.0",
   "description": "A cricket match centre built for the Full Stack Developer.",
   "main": "index.js",
-"scripts": {
-  "dev": "tsx watch src/index.ts",
-  "build": "tsc",
-  "start": "node dist/index.js"
-},
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@jest/globals": "^30.5.2",
+    "@swc/core": "^1.16.32",
+    "@swc/jest": "^0.2.39",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "jest": "^30.5.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }
