@@ -44,7 +44,10 @@ export async function ensureDemoMatch() {
     }
     if (match.legalBalls >= 120) throw new Error("Invalid demo innings state");
     await openUpcoming(tx, currentKey(match.currentInnings, match.legalBalls));
-  }, { timeout: 15_000 });
+  }, {
+  maxWait: 10_000,
+  timeout: 15_000,
+});
 }
 
 // One committed delivery per tick. The match row also coordinates multiple server instances.

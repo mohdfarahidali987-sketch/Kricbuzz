@@ -1,15 +1,59 @@
+import type { Bucket } from "../domain/prediction.js";
+
 export type Result<T = unknown> = T | Promise<T>;
+
+
+export interface AuthService {
+  signup(input: {
+    email: string;
+    password: string;
+    name: string;
+  }): Promise<{
+    token: string;
+    user: {
+      id: string;
+      email: string;
+      name: string;
+    };
+  }>;
+
+  login(input: {
+    email: string;
+    password: string;
+  }): Promise<{
+    token: string;
+    user: {
+      id: string;
+      email: string;
+      name: string;
+    };
+  }>;
+}
+
+export interface CreateMatchInput {
+  homeTeam: string;
+  awayTeam: string;
+  format: string;
+  venue: string;
+  status?: string;
+  runs?: number;
+  wickets?: number;
+  overs?: string;
+  runRate?: number;
+}
 
 export interface MatchService {
   list(): Result;
   balls(matchId: string, since: number): Result;
+  create(input: CreateMatchInput): Result;
 }
 
 export interface PredictionService {
   create(matchId: string, input: {
+    userId: string;
     innings: number;
     over: number;
-    bucket: "0–5" | "6–10" | "11+";
+    bucket: Bucket;
   }): Result;
 }
 
@@ -24,6 +68,9 @@ export interface ChatService {
 export interface AskService {
   ask(matchId: string, question: string): Result;
 }
+export interface AuthService{
+
+}
 
 export interface RouteServices {
   matches: MatchService;
@@ -31,4 +78,6 @@ export interface RouteServices {
   leaderboard: LeaderboardService;
   chat: ChatService;
   ask: AskService;
+  auth: AuthService;
+
 }

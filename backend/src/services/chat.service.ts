@@ -1,25 +1,9 @@
 import type { ChatService } from "../routes/contracts.js";
-
-type ChatMessage = {
-  id: number;
-  matchId: string;
-  text: string;
-  createdAt: string;
-};
-
-const messages: ChatMessage[] = [];
+import { prisma } from "../lib/prisma.js";
 
 export const chatService: ChatService = {
-  send(matchId, text) {
-    const message = {
-      id: messages.length + 1,
-      matchId,
-      text,
-      createdAt: new Date().toISOString()
-    };
-
-    messages.push(message);
-
+  async send(matchId, text) {
+    const message = await prisma.chatMessage.create({ data: { matchId, text } });
     return { message };
-  }
+  },
 };
