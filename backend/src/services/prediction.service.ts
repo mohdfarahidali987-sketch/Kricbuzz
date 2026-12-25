@@ -22,4 +22,12 @@ export const predictionService: PredictionService = {
       return { prediction };
     });
   },
+
+  async list(matchId, userId) {
+    const predictions = await prisma.prediction.findMany({
+      where: { matchId, userId },
+      orderBy: [{ innings: "asc" }, { over: "asc" }],
+    });
+    return { predictions };
+  },
 };
