@@ -1,12 +1,12 @@
 import type { NextConfig } from "next";
 
+const apiOrigin = process.env.API_PROXY_TARGET ?? "http://localhost:3000";
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  reactStrictMode: true,
   experimental: {
     agentFeedback: true,
   },
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiOrigin}/api/:path*`,
+      },
+    ];
   },
 };
 
