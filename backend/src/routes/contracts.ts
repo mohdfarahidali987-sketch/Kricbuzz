@@ -3,6 +3,15 @@ import type { Bucket } from "../domain/prediction.js";
 export type Result<T = unknown> = T | Promise<T>;
 
 
+export type UserRole = "fan" | "admin";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+}
+
 export interface AuthService {
   signup(input: {
     email: string;
@@ -10,11 +19,7 @@ export interface AuthService {
     name: string;
   }): Promise<{
     token: string;
-    user: {
-      id: string;
-      email: string;
-      name: string;
-    };
+    user: AuthUser;
   }>;
 
   login(input: {
@@ -22,11 +27,7 @@ export interface AuthService {
     password: string;
   }): Promise<{
     token: string;
-    user: {
-      id: string;
-      email: string;
-      name: string;
-    };
+    user: AuthUser;
   }>;
 }
 
@@ -55,6 +56,7 @@ export interface PredictionService {
     over: number;
     bucket: Bucket;
   }): Result;
+  list?(matchId: string, userId: string): Result;
 }
 
 export interface LeaderboardService {
@@ -68,10 +70,6 @@ export interface ChatService {
 export interface AskService {
   ask(matchId: string, question: string): Result;
 }
-export interface AuthService{
-
-}
-
 export interface RouteServices {
   matches: MatchService;
   predictions: PredictionService;
