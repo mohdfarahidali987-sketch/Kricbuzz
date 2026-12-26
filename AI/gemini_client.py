@@ -1,0 +1,166 @@
+import json
+from typing import Any
+from google import genai
+from google.genai import types
+from config import GEMINI_API_KEY, GEMINI_MODEL
+
+_client: genai.Client | None = None
+
+
+def _get_client() -> genai.Client | None:
+    global _client
+    if not GEMINI_API_KEY or GEMINI_API_KEY == "your-gemini-api-key-here":
+        return None
+    if _client is None:
+        _client = genai.Client(api_key=GEMINI_API_KEY)
+    return _client
+
+
+def is_gemini_configured() -> bool:
+    return bool(GEMINI_API_KEY and GEMINI_API_KEY != "your-gemini-api-key-here")
+
+
+def fallback_commentary(match: dict[str, Any], ball: dict[str, Any]) -> str:
+    """Data-only one-liner used when Gemini is unconfigured or unreachable."""
+    over_label = f"{ball['over']}.{ball['ballInOver']}"
+    event = str(ball.get("event") or "").upper()
+    runs = int(ball["runs"])
+    team = match["homeTeam"] if int(ball["innings"]) % 2 == 1 else match["awayTeam"]
+
+    if ball["wicket"] or event == "WICKET":
+        return f"Wicket at {over_label}! {team} lose a crucial wicket with no run added."
+    if event == "WIDE":
+        return f"Wide ball at {over_label} — {team} pick up {ball['extras']} extra run."
+    if runs == 6:
+        return f"Six at {over_label}! Clean strike adds 6 runs for {team}."
+    if runs == 4:
+        return f"Four at {over_label}! Crisp boundary adds 4 runs to {team}'s total."
+    if runs == 0:
+        return f"Dot ball at {over_label} — tight delivery keeps {team} quiet."
+    return f"{runs} run{'s' if runs != 1 else ''} taken at {over_label} for {team}."
+
+
+def generate_commentary(match: dict[str, Any], ball: dict[str, Any]) -> tuple[str, str]:
+    """Generate one crisp line of commentary strictly from the ball data."""
+    client = _get_client()
+    if client is None:
+        return fallback_commentary(match, ball), "fallback"
+
+    batting_team = match["homeTeam"] if int(ball["innings"]) % 2 == 1 else match["awayTeam"]
+    ball_context = {
+        "homeTeam": match["homeTeam"],
+        "awayTeam": match["awayTeam"],
+        "battingTeam": batting_team,
+        "format": match["format"],
+        "innings": ball["innings"],
+        "over": ball["over"],
+        "ballInOver": ball["ballInOver"],
+        "event": ball.get("event"),
+        "runs": ball["runs"],
+        "extras": ball["extras"],
+        "wicket": ball["wicket"],
+        "isLegal": ball["isLegal"],
+    }
+
+    prompt = (
+        "Write exactly ONE short, energetic cricket commentary line (under 20 words) "
+        "for this delivery.\n"
+        "STRICT RULES:\n"
+        "- Use ONLY the facts in the JSON below.\n"
+        "- Do NOT invent player names, shot types, fielders, speeds, or pitch details.\n"
+        "- Return plain text only (no quotes, no bullet points, no markdown).\n\n"
+        f"Delivery JSON:\n{json.dumps(ball_context)}"
+    )
+
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.6,
+                max_output_tokens=60,
+            ),
+        )
+        text = (response.text or "").strip().replace("\n", " ")
+        if not text:
+            return fallback_commentary(match, ball), "fallback"
+        return text, "gemini"
+    except Exception as exc:
+        print(f"[AI] Gemini commentary failed: {exc}")
+        return fallback_commentary(match, ball), "fallback"
+
+
+def fallback_answer(facts: dict[str, Any], question: str) -> str:
+    """Deterministic fallback answer derived strictly from computed DB facts."""
+    q = question.lower()
+    state = facts["currentState"]
+    inn = state.get("statsThisInnings") or facts["allTimeTotalsStored"]
+
+    if any(word in q for word in ("top scorer", "leading scorer", "highest scorer", "bowler", "wicket taker", "player", "century", "fifty")):
+        return (
+            "I cannot answer player-specific questions because individual batter and "
+            "bowler names are not stored in the match data."
+        )
+    if "score" in q:
+        return (
+            f"{state['battingTeam']} are {state['runs']}/{state['wickets']} "
+            f"in {state['overs']} overs (Innings {state['innings']})."
+        )
+    if "run rate" in q or "crr" in q:
+        return f"The current run rate is {state['runRate']}."
+    if "over" in q:
+        return f"{state['battingTeam']} have completed {state['overs']} overs in innings {state['innings']}."
+    if "four" in q or "six" in q or "boundar" in q:
+        return (
+            f"In innings {state['innings']}, there have been {inn['fours']} fours "
+            f"and {inn['sixes']} sixes."
+        )
+    if "wide" in q or "extra" in q:
+        return (
+            f"In innings {state['innings']}, there have been {inn['extras']} extras "
+            f"({inn['wides']} wides)."
+        )
+    if "wicket" in q:
+        return f"{state['wickets']} wickets have fallen in innings {state['innings']}."
+    return "This question cannot be answered from the available stored match data."
+
+
+def answer_question(facts: dict[str, Any], question: str) -> tuple[str, str]:
+    """Answer a fan question strictly from stored match facts via Gemini."""
+    client = _get_client()
+    if client is None:
+        return fallback_answer(facts, question), "fallback"
+
+    system_instruction = (
+        "You are Krikbuzz Live's factual cricket match assistant. "
+        "Answer the user's question strictly using ONLY the provided MATCH_FACTS JSON. "
+        "NEVER invent, estimate, or assume any number, player name, venue detail, or event "
+        "that is not explicitly present in MATCH_FACTS. "
+        "If playerDataAvailable is false and the user asks about a batter, bowler, top scorer, "
+        "or wicket-taker, politely refuse and explain that player-level data is not stored yet. "
+        "If the question cannot be answered from MATCH_FACTS, clearly say you cannot answer it "
+        "from the available stored match data. Keep answers concise (1-2 sentences)."
+    )
+
+    prompt = (
+        f"MATCH_FACTS:\n{json.dumps(facts, indent=2)}\n\n"
+        f"QUESTION:\n{question.strip()}"
+    )
+
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.1,
+                max_output_tokens=160,
+            ),
+        )
+        text = (response.text or "").strip()
+        if not text:
+            return fallback_answer(facts, question), "fallback"
+        return text, "gemini"
+    except Exception as exc:
+        print(f"[AI] Gemini ask failed: {exc}")
+        return fallback_answer(facts, question), "fallback"
