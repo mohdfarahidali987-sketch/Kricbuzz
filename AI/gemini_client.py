@@ -20,9 +20,16 @@ def is_gemini_configured() -> bool:
     return bool(GEMINI_API_KEY and GEMINI_API_KEY != "your-gemini-api-key-here")
 
 
+def _format_ball_over(ball: dict[str, Any]) -> str:
+    """Format over.ball using legal balls completed before an illegal delivery (e.g. wide)."""
+    ball_in_over = int(ball["ballInOver"])
+    display_ball = ball_in_over if ball.get("isLegal", True) else max(0, ball_in_over - 1)
+    return f"{ball['over']}.{display_ball}"
+
+
 def fallback_commentary(match: dict[str, Any], ball: dict[str, Any]) -> str:
     """Data-only one-liner used when Gemini is unconfigured or unreachable."""
-    over_label = f"{ball['over']}.{ball['ballInOver']}"
+    over_label = _format_ball_over(ball)
     event = str(ball.get("event") or "").upper()
     runs = int(ball["runs"])
     team = match["homeTeam"] if int(ball["innings"]) % 2 == 1 else match["awayTeam"]
@@ -47,6 +54,7 @@ def generate_commentary(match: dict[str, Any], ball: dict[str, Any]) -> tuple[st
         return fallback_commentary(match, ball), "fallback"
 
     batting_team = match["homeTeam"] if int(ball["innings"]) % 2 == 1 else match["awayTeam"]
+    display_over = _format_ball_over(ball)
     ball_context = {
         "homeTeam": match["homeTeam"],
         "awayTeam": match["awayTeam"],
@@ -54,7 +62,7 @@ def generate_commentary(match: dict[str, Any], ball: dict[str, Any]) -> tuple[st
         "format": match["format"],
         "innings": ball["innings"],
         "over": ball["over"],
-        "ballInOver": ball["ballInOver"],
+        "ballLabel": display_over,
         "event": ball.get("event"),
         "runs": ball["runs"],
         "extras": ball["extras"],
@@ -94,7 +102,12 @@ def fallback_answer(facts: dict[str, Any], question: str) -> str:
     """Deterministic fallback answer derived strictly from computed DB facts."""
     q = question.lower()
     state = facts["currentState"]
-    inn = state.get("statsThisInnings") or facts["allTimeTotalsStored"]
+    inn = state.get("statsThisInnings") or {
+        "fours": 0,
+        "sixes": 0,
+        "extras": 0,
+        "wides": 0,
+    }
 
     if any(word in q for word in ("top scorer", "leading scorer", "highest scorer", "bowler", "wicket taker", "player", "century", "fifty")):
         return (
