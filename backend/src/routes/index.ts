@@ -12,6 +12,7 @@ import { simulationRoutes, type SimulationRouteOptions } from "./simulation.rout
 export type CreateRoutesOptions = {
   authenticate?: RequestHandler;
   simulation?: SimulationRouteOptions;
+  onChatMessage?: (matchId: string, message: unknown) => void;
 };
 
 export function createRoutes(
@@ -27,7 +28,12 @@ export function createRoutes(
   if (services.matches) router.use(matchRoutes(services.matches));
   if (services.predictions) router.use(predictionRoutes(services.predictions, resolved.authenticate));
   if (services.leaderboard) router.use(leaderboardRoutes(services.leaderboard));
-  if (services.chat) router.use(chatRoutes(services.chat));
+  if (services.chat) {
+    router.use(chatRoutes(services.chat, {
+      ...(resolved.authenticate ? { authenticate: resolved.authenticate } : {}),
+      ...(resolved.onChatMessage ? { onMessage: resolved.onChatMessage } : {}),
+    }));
+  }
   if (services.ask) router.use(askRoutes(services.ask));
   if (resolved.simulation) router.use(simulationRoutes(resolved.simulation));
   const api = Router();

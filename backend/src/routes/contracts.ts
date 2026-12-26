@@ -64,7 +64,8 @@ export interface LeaderboardService {
 }
 
 export interface ChatService {
-  send(matchId: string, text: string): Result;
+  send(matchId: string, input: { userId: string; text: string }): Result<{ message: unknown }>;
+  list?(matchId: string, limit?: number): Result<{ messages: unknown[] }>;
 }
 
 export interface AskService {

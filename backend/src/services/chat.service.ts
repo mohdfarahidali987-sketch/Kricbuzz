@@ -1,11 +1,22 @@
 import type { ChatService } from "../routes/contracts.js";
 import { prisma } from "../lib/prisma.js";
+import { moderateChatMessage } from "./ai-client.js";
+import { createChatRateLimiter } from "./chat-rate-limiter.js";
 
 export class ChatError extends Error {
-  constructor(public readonly status: 400 | 401 | 404 | 422 | 429, message: string) {
+  constructor(
+    public readonly status: 400 | 401 | 404 | 422 | 429,
+    message: string,
+    public readonly retryAfterSeconds?: number,
+  ) {
     super(message);
   }
 }
+
+const LOCAL_BLOCKED_PATTERN =
+  /\b(fuck|fucking|shit|bitch|bastard|asshole|idiot|stupid|loser|kill yourself|kys|die|slur|whore|slut|dick|cock|pussy|cunt|nigger|faggot|retard|madarchod|bhenchod|chutiya|gaandu|harami|kamina)\b/i;
+
+const chatRateLimiter = createChatRateLimiter({ maxMessages: 5, windowMs: 10_000 });
 
 function isForeignKeyError(error: unknown): boolean {
   return (
@@ -16,8 +27,26 @@ function isForeignKeyError(error: unknown): boolean {
   );
 }
 
+function formatMessage(row: {
+  id: string;
+  matchId: string;
+  userId: string | null;
+  text: string;
+  createdAt: Date;
+  user: { name: string } | null;
+}) {
+  return {
+    id: row.id,
+    matchId: row.matchId,
+    userId: row.userId,
+    userName: row.user?.name ?? "Fan",
+    text: row.text,
+    createdAt: row.createdAt,
+  };
+}
+
 export const chatService: ChatService = {
-  async send(matchId, text) {
+  async list(matchId, limit = 50) {
     const match = await prisma.match.findUnique({
       where: { id: matchId },
       select: { id: true },
@@ -26,9 +55,66 @@ export const chatService: ChatService = {
       throw new ChatError(404, "Match not found");
     }
 
+    const safeLimit = Math.min(Math.max(1, limit), 100);
+    const rows = await prisma.chatMessage.findMany({
+      where: { matchId },
+      orderBy: { createdAt: "desc" },
+      take: safeLimit,
+      include: { user: { select: { name: true } } },
+    });
+
+    return { messages: rows.reverse().map(formatMessage) };
+  },
+
+  async send(matchId, { userId, text }) {
+    const match = await prisma.match.findUnique({
+      where: { id: matchId },
+      select: { id: true },
+    });
+    if (!match) {
+      throw new ChatError(404, "Match not found");
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true },
+    });
+    if (!user) {
+      throw new ChatError(401, "Authentication required");
+    }
+
+    // Enforce rate limit (5 messages per 10 seconds per user) before calling AI moderation.
+    const rate = chatRateLimiter.check(userId);
+    if (!rate.allowed) {
+      throw new ChatError(
+        429,
+        "Rate limit exceeded: max 5 messages per 10 seconds",
+        Math.ceil(rate.retryAfterMs / 1000),
+      );
+    }
+
+    // Run Gemini AI moderation via Python service; fall back locally if AI service is down.
+    const moderation = await moderateChatMessage(text);
+    if (moderation) {
+      if (!moderation.allowed) {
+        throw new ChatError(
+          422,
+          moderation.reason || "Message blocked by moderation. Please keep chat respectful.",
+        );
+      }
+    } else if (LOCAL_BLOCKED_PATTERN.test(text)) {
+      throw new ChatError(
+        422,
+        "Message blocked by moderation: abusive or disrespectful language detected.",
+      );
+    }
+
     try {
-      const message = await prisma.chatMessage.create({ data: { matchId, text } });
-      return { message };
+      const row = await prisma.chatMessage.create({
+        data: { matchId, userId: user.id, text },
+        include: { user: { select: { name: true } } },
+      });
+      return { message: formatMessage(row) };
     } catch (error) {
       if (isForeignKeyError(error)) {
         throw new ChatError(404, "Match not found");

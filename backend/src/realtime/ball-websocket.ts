@@ -61,10 +61,9 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
     if (!set.size) matchSockets.delete(matchId);
   }
 
-  function publishCommentary(matchId: string, seq: number, commentary: string) {
+  function broadcastJson(matchId: string, payload: string) {
     const set = matchSockets.get(matchId);
     if (!set) return;
-    const payload = JSON.stringify({ type: "commentary", matchId, seq, commentary });
     for (const ws of set) {
       if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount <= 1_048_576) {
         ws.send(payload, (error) => {
@@ -72,6 +71,14 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
         });
       }
     }
+  }
+
+  function publishCommentary(matchId: string, seq: number, commentary: string) {
+    broadcastJson(matchId, JSON.stringify({ type: "commentary", matchId, seq, commentary }));
+  }
+
+  function publishChat(matchId: string, message: unknown) {
+    broadcastJson(matchId, JSON.stringify({ type: "chat", matchId, message }));
   }
 
   function upgrade(request: import("node:http").IncomingMessage, socket: import("node:stream").Duplex, head: Buffer) {
@@ -120,5 +127,5 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
     await new Promise<void>((resolve) => wss.close(() => resolve()));
   }
 
-  return Object.assign(stop, { publish: feed.publish, publishCommentary });
+  return Object.assign(stop, { publish: feed.publish, publishCommentary, publishChat });
 }

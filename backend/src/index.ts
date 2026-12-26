@@ -31,6 +31,7 @@ function onBallCommitted(ball: { matchId: string; seq: number }) {
 app.use(express.json());
 app.use(createRoutes(routeServices, {
   authenticate: authenticateToken,
+  onChatMessage: (matchId, message) => stopWebSocket?.publishChat(matchId, message),
   simulation: {
     beforeSimulation: [authenticateToken, requireAdmin],
     onBall: onBallCommitted,

@@ -127,3 +127,38 @@ test("publishCommentary broadcasts commentary updates without affecting ball seq
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("publishChat broadcasts chat messages to matching match subscribers", async () => {
+  const server = createServer();
+  const stop = attachBallWebSocket(server, {
+    pollMs: 60_000,
+    matchHead: async () => 0,
+    readBalls: async () => [],
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a TCP address");
+  const client = new WebSocket(`ws://127.0.0.1:${address.port}/ws?matchId=demo&since=0`);
+  const received: Array<{ type: string; matchId: string; message?: { id: string; text: string } }> = [];
+  client.on("message", (data) => {
+    received.push(JSON.parse(data.toString()));
+  });
+  try {
+    await waitFor(() => client.readyState === WebSocket.OPEN);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    stop.publishChat("demo", { id: "c1", text: "What a six!" });
+    stop.publishChat("other", { id: "c2", text: "Wrong match" });
+    await waitFor(() => received.length === 1);
+    expect(received).toEqual([
+      {
+        type: "chat",
+        matchId: "demo",
+        message: { id: "c1", text: "What a six!" },
+      },
+    ]);
+  } finally {
+    client.terminate();
+    await stop();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

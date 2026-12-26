@@ -55,3 +55,30 @@ export async function askMatchAI(
     clearTimeout(timer);
   }
 }
+
+export async function moderateChatMessage(
+  text: string,
+  timeoutMs = 6_000,
+): Promise<{ allowed: boolean; reason: string } | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${getAiServiceUrl()}/moderate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { allowed?: unknown; reason?: unknown };
+    if (typeof data.allowed !== "boolean") return null;
+    return {
+      allowed: data.allowed,
+      reason: typeof data.reason === "string" ? data.reason : "",
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
