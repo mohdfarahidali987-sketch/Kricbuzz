@@ -1,10 +1,18 @@
 import json
+import re
 from typing import Any
 from google import genai
 from google.genai import types
 from config import GEMINI_API_KEY, GEMINI_MODEL
 
 _client: genai.Client | None = None
+
+_BLOCKED_PATTERNS = re.compile(
+    r"\b(fuck|fucking|shit|bitch|bastard|asshole|idiot|stupid|loser|kill yourself|"
+    r"kys|die|slur|whore|slut|dick|cock|pussy|cunt|nigger|faggot|retard|madarchod|"
+    r"bhenchod|chutiya|gaandu|harami|kamina)\b",
+    re.IGNORECASE,
+)
 
 
 def _get_client() -> genai.Client | None:
@@ -177,3 +185,58 @@ def answer_question(facts: dict[str, Any], question: str) -> tuple[str, str]:
     except Exception as exc:
         print(f"[AI] Gemini ask failed: {exc}")
         return fallback_answer(facts, question), "fallback"
+
+
+def fallback_moderate(text: str) -> tuple[bool, str]:
+    """Lightweight profanity/harassment check when Gemini is unavailable."""
+    if _BLOCKED_PATTERNS.search(text):
+        return False, "Message blocked by moderation: abusive or disrespectful language detected."
+    return True, ""
+
+
+def moderate_message(text: str) -> tuple[bool, str, str]:
+    """Return (allowed, reason, source). Allows normal cricket banter."""
+    cleaned = text.strip()
+    if not cleaned:
+        return False, "Message cannot be empty.", "fallback"
+
+    # Fast local safety catch for obvious abuse before calling Gemini.
+    local_allowed, local_reason = fallback_moderate(cleaned)
+    if not local_allowed:
+        return False, local_reason, "fallback"
+
+    client = _get_client()
+    if client is None:
+        return True, "", "fallback"
+
+    system_instruction = (
+        "You are a content moderator for a live cricket fan chat. "
+        "Block ONLY genuinely abusive content: profanity, slurs, hate speech, harassment, "
+        "personal insults, threats of violence, or sexually explicit content. "
+        "ALLOW normal sports passion and cricket banter such as 'what a terrible shot', "
+        "'bowler got smashed', 'out! oh no', 'come on India', or friendly teasing of teams. "
+        'Reply ONLY with strict JSON: {"allowed": true, "reason": ""} or '
+        '{"allowed": false, "reason": "short polite explanation"}.'
+    )
+
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=f"CHAT_MESSAGE:\n{cleaned}",
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.0,
+                max_output_tokens=80,
+                response_mime_type="application/json",
+            ),
+        )
+        raw = (response.text or "").strip()
+        parsed = json.loads(raw)
+        allowed = bool(parsed.get("allowed", True))
+        reason = str(parsed.get("reason") or "").strip()
+        if not allowed and not reason:
+            reason = "Message blocked by moderation. Please keep chat respectful."
+        return allowed, reason, "gemini"
+    except Exception as exc:
+        print(f"[AI] Gemini moderation failed: {exc}")
+        return True, "", "fallback"

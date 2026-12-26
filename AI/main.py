@@ -4,7 +4,7 @@ import uvicorn
 
 from config import AI_PORT, DATABASE_URL, GEMINI_MODEL
 from db import build_match_facts, get_ball_with_match, get_match, get_match_balls, save_ball_commentary
-from gemini_client import answer_question, generate_commentary, is_gemini_configured
+from gemini_client import answer_question, generate_commentary, is_gemini_configured, moderate_message
 
 app = FastAPI(title="Krikbuzz Live AI Service", version="1.0.0")
 
@@ -17,6 +17,10 @@ class CommentaryRequest(BaseModel):
 class AskRequest(BaseModel):
     match_id: str = Field(..., min_length=1)
     question: str = Field(..., min_length=1, max_length=500)
+
+
+class ModerateRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=500)
 
 
 @app.get("/health")
@@ -70,6 +74,12 @@ def ask_match(payload: AskRequest):
     facts = build_match_facts(match, balls)
     answer, source = answer_question(facts, payload.question)
     return {"answer": answer, "source": source}
+
+
+@app.post("/moderate")
+def moderate(payload: ModerateRequest):
+    allowed, reason, source = moderate_message(payload.text)
+    return {"allowed": allowed, "reason": reason, "source": source}
 
 
 if __name__ == "__main__":
