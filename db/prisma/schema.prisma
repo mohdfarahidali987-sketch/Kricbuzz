@@ -20,13 +20,14 @@ enum UserRole {
 }
 
 model User {
-  id           String       @id @default(uuid())
-  email        String       @unique
+  id           String        @id @default(uuid())
+  email        String        @unique
   name         String
   passwordHash String
-  role         UserRole     @default(fan)
-  createdAt    DateTime     @default(now())
+  role         UserRole      @default(fan)
+  createdAt    DateTime      @default(now())
   predictions  Prediction[]
+  chatMessages ChatMessage[]
 }
 
 model Match {
@@ -107,11 +108,13 @@ model MatchOver {
 model ChatMessage {
   id        String   @id @default(cuid())
   matchId   String
+  userId    String?
   text      String
   createdAt DateTime @default(now())
   match     Match    @relation(fields: [matchId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id])
 
-  @@index([matchId])
+  @@index([matchId, createdAt])
 }
 
 model LeaderboardEntry {
