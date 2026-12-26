@@ -10,7 +10,7 @@ interface QaEntry {
 const SUGGESTIONS = [
   "What is the score?",
   "What is the current run rate?",
-  "How many overs are completed?",
+  "How many fours and sixes?",
   "Who is the top scorer?",
 ];
 
@@ -62,7 +62,7 @@ export function AskTheMatch({ matchId }: AskTheMatchProps) {
           Ask the Match
         </h2>
         <span className="rounded bg-[#e6f5f1] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#007a5e]">
-          Live Data Q&amp;A
+          Gemini AI · Grounded
         </span>
       </div>
 

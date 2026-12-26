@@ -131,12 +131,16 @@ export function BallFeed({ balls, loading, latestSeq }: BallFeedProps) {
                         </div>
                         {ball.commentary ? (
                           <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                            <span className="mr-1.5 inline-block rounded bg-[#e6f5f1] px-1 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-[#007a5e] align-middle">
+                              AI
+                            </span>
                             {ball.commentary}
                           </p>
                         ) : (
                           <p className="mt-0.5 text-xs text-slate-400">
-                            {ball.event ? ball.event.replaceAll("_", " ") : "Delivery recorded"}
-                            {ball.extras > 0 ? ` · ${ball.extras} extra` : ""}
+                            {isNewest
+                              ? "Generating AI commentary…"
+                              : `${ball.event ? ball.event.replaceAll("_", " ") : "Delivery recorded"}${ball.extras > 0 ? ` · ${ball.extras} extra` : ""}`}
                           </p>
                         )}
                       </div>

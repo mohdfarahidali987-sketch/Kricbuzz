@@ -177,7 +177,26 @@ export default function MatchDetailPage() {
       ws.onmessage = (event) => {
         if (disposed) return;
         try {
-          const payload = JSON.parse(String(event.data)) as Partial<Ball> & { type?: string };
+          const payload = JSON.parse(String(event.data)) as Partial<Ball> & {
+            type?: string;
+            commentary?: string;
+          };
+
+          if (
+            payload.type === "commentary" &&
+            typeof payload.seq === "number" &&
+            typeof payload.commentary === "string"
+          ) {
+            const targetSeq = payload.seq;
+            const text = payload.commentary;
+            setBalls((prev) =>
+              prev.map((ball) =>
+                ball.seq === targetSeq ? { ...ball, commentary: text } : ball,
+              ),
+            );
+            return;
+          }
+
           if (payload.type !== "ball" || typeof payload.seq !== "number") return;
           const incoming = payload as Ball;
 
