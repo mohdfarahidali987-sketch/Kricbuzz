@@ -4,6 +4,7 @@ import type { ErrorRequestHandler } from "express";
 import { createRoutes } from "./routes/index.js";
 import { routeServices, ServiceUnavailableError } from "./services/unavailable.js";
 import { AuthError } from "./services/auth.service.js";
+import { requestBallCommentary } from "./services/ai-client.js";
 import { PredictionError } from "./domain/prediction.js";
 import { SimulationError, startBallSimulator } from "./services/simulator.service.js";
 import { authenticateToken, requireAdmin } from "./middleware/auth.js";
@@ -16,12 +17,22 @@ const port = Number(process.env["PORT"] ?? 3000);
 let stopSimulator: (() => Promise<void>) | undefined;
 let stopWebSocket: ReturnType<typeof attachBallWebSocket> | undefined;
 
+function onBallCommitted(ball: { matchId: string; seq: number }) {
+  // Fan out immediately without waiting for AI commentary.
+  stopWebSocket?.publish(ball.matchId, ball);
+  void requestBallCommentary(ball.matchId, ball.seq).then((commentary) => {
+    if (commentary) {
+      stopWebSocket?.publishCommentary(ball.matchId, ball.seq, commentary);
+    }
+  });
+}
+
 app.use(express.json());
 app.use(createRoutes(routeServices, {
   authenticate: authenticateToken,
   simulation: {
     beforeSimulation: [authenticateToken, requireAdmin],
-    onBall: (ball) => stopWebSocket?.publish(ball.matchId, ball),
+    onBall: onBallCommitted,
   },
 }));
 
@@ -44,7 +55,7 @@ app.use(handleServiceError);
 
 const server = app.listen(port, () => {
   console.log(`Krikbuzz backend running on http://localhost:${port}`);
-  stopSimulator = startBallSimulator((ball) => stopWebSocket?.publish(ball.matchId, ball));
+  stopSimulator = startBallSimulator(onBallCommitted);
 });
 stopWebSocket = attachBallWebSocket(server);
 

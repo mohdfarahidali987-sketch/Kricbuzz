@@ -34,6 +34,7 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
   });
   const wss = new WebSocketServer({ noServer: true });
   const checks = new Map<string, Promise<number | null>>();
+  const matchSockets = new Map<string, Set<WebSocket>>();
   let stopped = false;
 
   function checkMatch(id: string) {
@@ -42,6 +43,35 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
     const check = matchHead(id).finally(() => { checks.delete(id); });
     checks.set(id, check);
     return check;
+  }
+
+  function addSocket(matchId: string, ws: WebSocket) {
+    let set = matchSockets.get(matchId);
+    if (!set) {
+      set = new Set();
+      matchSockets.set(matchId, set);
+    }
+    set.add(ws);
+  }
+
+  function removeSocket(matchId: string, ws: WebSocket) {
+    const set = matchSockets.get(matchId);
+    if (!set) return;
+    set.delete(ws);
+    if (!set.size) matchSockets.delete(matchId);
+  }
+
+  function publishCommentary(matchId: string, seq: number, commentary: string) {
+    const set = matchSockets.get(matchId);
+    if (!set) return;
+    const payload = JSON.stringify({ type: "commentary", matchId, seq, commentary });
+    for (const ws of set) {
+      if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount <= 1_048_576) {
+        ws.send(payload, (error) => {
+          if (error) ws.terminate();
+        });
+      }
+    }
   }
 
   function upgrade(request: import("node:http").IncomingMessage, socket: import("node:stream").Duplex, head: Buffer) {
@@ -63,6 +93,7 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
         if (stopped) { ws.close(1001); return; }
         if (head === null) { ws.close(1008, "Match not found"); return; }
         if (since > head) { ws.close(1008, "Cursor is ahead of feed"); return; }
+        addSocket(matchId, ws);
         const unsubscribe = feed.subscribe(matchId, since, head, (ball) => {
           if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 1_048_576) return false;
           ws.send(JSON.stringify({ ...ball, type: "ball" }), (error) => {
@@ -70,7 +101,10 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
           });
           return true;
         }, () => ws.close(1013, "Reconnect to resume"));
-        ws.once("close", unsubscribe);
+        ws.once("close", () => {
+          removeSocket(matchId, ws);
+          unsubscribe();
+        });
       }).catch(() => { if (ws.readyState === WebSocket.OPEN) ws.close(1011, "Feed unavailable"); });
     });
   }
@@ -80,10 +114,11 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
   async function stop() {
     stopped = true;
     server.off("upgrade", upgrade);
+    matchSockets.clear();
     for (const ws of wss.clients) ws.terminate();
     await feed.stop();
     await new Promise<void>((resolve) => wss.close(() => resolve()));
   }
 
-  return Object.assign(stop, { publish: feed.publish });
+  return Object.assign(stop, { publish: feed.publish, publishCommentary });
 }
