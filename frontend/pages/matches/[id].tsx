@@ -10,7 +10,7 @@ import { PredictionCard } from "@/components/PredictionCard";
 import { Scoreboard } from "@/components/Scoreboard";
 import { ApiError, api, getWebSocketUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import type { Ball, LeaderboardEntry, Match, Prediction, WsStatus } from "@/lib/types";
+import type { Ball, ChatMessage, LeaderboardEntry, Match, Prediction, WsStatus } from "@/lib/types";
 
 type MobileTab = "feed" | "predict" | "chat" | "ask" | "board";
 
@@ -31,12 +31,15 @@ export default function MatchDetailPage() {
   const [balls, setBalls] = useState<Ball[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [predictions, setPredictions] = useState<Prediction[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const [loadingMatch, setLoadingMatch] = useState(true);
   const [matchError, setMatchError] = useState<string | null>(null);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [loadingPredictions, setLoadingPredictions] = useState(false);
+  const [loadingChat, setLoadingChat] = useState(true);
+  const [chatError, setChatError] = useState<string | null>(null);
 
   const [wsStatus, setWsStatus] = useState<WsStatus>("connecting");
   const [latestSeq, setLatestSeq] = useState<number | null>(null);
@@ -88,7 +91,26 @@ export default function MatchDetailPage() {
     [token],
   );
 
-  // Initial load for match + balls + leaderboard
+  const refreshChat = useCallback(async (id: string) => {
+    setChatError(null);
+    try {
+      const data = await api.getChatMessages(id);
+      setChatMessages(data.messages);
+    } catch {
+      setChatError("Could not load chat history.");
+    } finally {
+      setLoadingChat(false);
+    }
+  }, []);
+
+  const appendChatMessage = useCallback((incoming: ChatMessage) => {
+    setChatMessages((prev) => {
+      if (prev.some((m) => m.id === incoming.id)) return prev;
+      return [...prev, incoming];
+    });
+  }, []);
+
+  // Initial load for match + balls + leaderboard + chat
   useEffect(() => {
     if (!matchId) return;
     let cancelled = false;
@@ -98,6 +120,7 @@ export default function MatchDetailPage() {
       setLoadingMatch(true);
       setMatchError(null);
       setLoadingLeaderboard(true);
+      setLoadingChat(true);
       try {
         const [matchResult, ballsResult] = await Promise.all([
           api.listMatches(),
@@ -124,6 +147,7 @@ export default function MatchDetailPage() {
       }
       if (!cancelled) {
         void refreshLeaderboard(matchId);
+        void refreshChat(matchId);
       }
     }
 
@@ -131,7 +155,7 @@ export default function MatchDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [matchId, refreshLeaderboard]);
+  }, [matchId, refreshLeaderboard, refreshChat]);
 
   // Load authenticated user's predictions
   useEffect(() => {
@@ -180,7 +204,13 @@ export default function MatchDetailPage() {
           const payload = JSON.parse(String(event.data)) as Partial<Ball> & {
             type?: string;
             commentary?: string;
+            message?: ChatMessage;
           };
+
+          if (payload.type === "chat" && payload.message && typeof payload.message.id === "string") {
+            appendChatMessage(payload.message);
+            return;
+          }
 
           if (
             payload.type === "commentary" &&
@@ -241,7 +271,7 @@ export default function MatchDetailPage() {
       }
       socket?.close();
     };
-  }, [matchId, loadingMatch, hasMatch, refreshMatch, refreshLeaderboard, refreshPredictions]);
+  }, [matchId, loadingMatch, hasMatch, refreshMatch, refreshLeaderboard, refreshPredictions, appendChatMessage]);
 
   const handleSimulate = async () => {
     if (!token || !matchId) return;
@@ -370,7 +400,13 @@ export default function MatchDetailPage() {
             )}
             {activeTab === "chat" && (
               <div id="panel-chat" role="tabpanel" aria-labelledby="tab-chat">
-                <FanChat matchId={match.id} />
+                <FanChat
+                  matchId={match.id}
+                  messages={chatMessages}
+                  loading={loadingChat}
+                  loadError={chatError}
+                  onMessageSent={appendChatMessage}
+                />
               </div>
             )}
             {activeTab === "ask" && (
@@ -433,7 +469,13 @@ export default function MatchDetailPage() {
               </div>
 
               {desktopSideTab === "chat" ? (
-                <FanChat matchId={match.id} />
+                <FanChat
+                  matchId={match.id}
+                  messages={chatMessages}
+                  loading={loadingChat}
+                  loadError={chatError}
+                  onMessageSent={appendChatMessage}
+                />
               ) : (
                 <Leaderboard
                   entries={leaderboard}

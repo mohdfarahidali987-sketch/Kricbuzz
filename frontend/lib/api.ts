@@ -112,7 +112,13 @@ export const api = {
     );
   },
 
-  sendChat(matchId: string, text: string, token?: string | null) {
+  getChatMessages(matchId: string, limit = 50) {
+    return request<{ messages: ChatMessage[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/chat?limit=${limit}`,
+    );
+  },
+
+  sendChat(matchId: string, text: string, token: string) {
     return request<{ message: ChatMessage }>(
       `/api/matches/${encodeURIComponent(matchId)}/chat`,
       {
