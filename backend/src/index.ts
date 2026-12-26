@@ -4,6 +4,7 @@ import type { ErrorRequestHandler } from "express";
 import { createRoutes } from "./routes/index.js";
 import { routeServices, ServiceUnavailableError } from "./services/unavailable.js";
 import { AuthError } from "./services/auth.service.js";
+import { ChatError } from "./services/chat.service.js";
 import { requestBallCommentary } from "./services/ai-client.js";
 import { PredictionError } from "./domain/prediction.js";
 import { SimulationError, startBallSimulator } from "./services/simulator.service.js";
@@ -41,7 +42,7 @@ const handleServiceError: ErrorRequestHandler = (error: unknown, _req, res, next
     res.status(501).json({ error: error.message });
     return;
   }
-  if (error instanceof AuthError || error instanceof PredictionError) {
+  if (error instanceof AuthError || error instanceof PredictionError || error instanceof ChatError) {
     res.status(error.status).json({ error: error.message });
     return;
   }
