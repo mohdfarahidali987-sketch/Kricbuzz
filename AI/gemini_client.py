@@ -1,16 +1,25 @@
 import json
 import re
+import time
 from typing import Any
 from google import genai
 from google.genai import types
 from config import GEMINI_API_KEY, GEMINI_MODEL
 
 _client: genai.Client | None = None
+_commentary_cooldown_until = 0.0
 
 _BLOCKED_PATTERNS = re.compile(
-    r"\b(fuck|fucking|shit|bitch|bastard|asshole|idiot|stupid|loser|kill yourself|"
-    r"kys|die|slur|whore|slut|dick|cock|pussy|cunt|nigger|faggot|retard|madarchod|"
-    r"bhenchod|chutiya|gaandu|harami|kamina)\b",
+    r"\b("
+    r"f+u+c+k+\w*|f+u+c+h+\w*|f+u+k+\w*|f\*+k\w*|"
+    r"s+h+i+t+\w*|b+i+t+c+h+\w*|b+a+s+t+a+r+d+\w*|"
+    r"a+s+s+h+o+l+e+\w*|d+i+c+k+\w*|c+o+c+k+\w*|p+u+s+s+y+\w*|c+u+n+t+\w*|"
+    r"w+h+o+r+e+\w*|s+l+u+t+\w*|n+i+g+g+\w*|f+a+g+g*\w*|r+e+t+a+r+d+\w*|"
+    r"i+d+i+o+t+\w*|s+t+u+p+i+d+|l+o+s+e+r+|"
+    r"kill\s+(your\s*self|yourself|you|u|him|her|them)|kys|"
+    r"m+a+d+[ae]+r+c+h+o+d+\w*|b+h+[ae]+n+c+h+o+d+\w*|b+e+h+e+n+c+h+o+d+\w*|"
+    r"c+h+u+t+i+y+a+\w*|g+a+a*n+d+u+\w*|h+a+r+a+m+i+\w*|k+a+m+i+n+[ae]+\w*|r+a+n+d+i+\w*"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -57,6 +66,10 @@ def fallback_commentary(match: dict[str, Any], ball: dict[str, Any]) -> str:
 
 def generate_commentary(match: dict[str, Any], ball: dict[str, Any]) -> tuple[str, str]:
     """Generate one crisp line of commentary strictly from the ball data."""
+    global _commentary_cooldown_until
+    if time.monotonic() < _commentary_cooldown_until:
+        return fallback_commentary(match, ball), "fallback"
+
     client = _get_client()
     if client is None:
         return fallback_commentary(match, ball), "fallback"
@@ -102,6 +115,8 @@ def generate_commentary(match: dict[str, Any], ball: dict[str, Any]) -> tuple[st
             return fallback_commentary(match, ball), "fallback"
         return text, "gemini"
     except Exception as exc:
+        if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
+            _commentary_cooldown_until = time.monotonic() + 20.0
         print(f"[AI] Gemini commentary failed: {exc}")
         return fallback_commentary(match, ball), "fallback"
 

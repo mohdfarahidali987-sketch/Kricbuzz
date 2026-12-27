@@ -14,7 +14,7 @@ export class ChatError extends Error {
 }
 
 const LOCAL_BLOCKED_PATTERN =
-  /\b(fuck|fucking|shit|bitch|bastard|asshole|idiot|stupid|loser|kill yourself|kys|die|slur|whore|slut|dick|cock|pussy|cunt|nigger|faggot|retard|madarchod|bhenchod|chutiya|gaandu|harami|kamina)\b/i;
+  /\b(f+u+c+k+\w*|f+u+c+h+\w*|f+u+k+\w*|f\*+k\w*|s+h+i+t+\w*|b+i+t+c+h+\w*|b+a+s+t+a+r+d+\w*|a+s+s+h+o+l+e+\w*|d+i+c+k+\w*|c+o+c+k+\w*|p+u+s+s+y+\w*|c+u+n+t+\w*|w+h+o+r+e+\w*|s+l+u+t+\w*|n+i+g+g+\w*|f+a+g+g*\w*|r+e+t+a+r+d+\w*|i+d+i+o+t+\w*|s+t+u+p+i+d+|l+o+s+e+r+|kill\s+(your\s*self|yourself|you|u|him|her|them)|kys|m+a+d+[ae]+r+c+h+o+d+\w*|b+h+[ae]+n+c+h+o+d+\w*|b+e+h+e+n+c+h+o+d+\w*|c+h+u+t+i+y+a+\w*|g+a+a*n+d+u+\w*|h+a+r+a+m+i+\w*|k+a+m+i+n+[ae]+\w*|r+a+n+d+i+\w*)\b/i;
 
 const redisUrl = process.env["REDIS_URL"]?.trim();
 const chatRateLimiter = redisUrl
