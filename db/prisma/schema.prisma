@@ -50,6 +50,7 @@ model Match {
   chatMessages       ChatMessage[]
   leaderboardEntries LeaderboardEntry[]
   overStates         MatchOver[]
+  inningsSummaries   InningsSummary[]
 }
 
 model Ball {
@@ -126,4 +127,21 @@ model LeaderboardEntry {
   match   Match  @relation(fields: [matchId], references: [id])
 
   @@index([matchId, points])
+}
+
+model InningsSummary {
+  id          String   @id @default(cuid())
+  matchId     String
+  innings     Int
+  battingTeam String
+  runs        Int
+  wickets     Int
+  overs       String
+  summary     String
+  highlights  String[]
+  createdAt   DateTime @default(now())
+  match       Match    @relation(fields: [matchId], references: [id])
+
+  @@unique([matchId, innings])
+  @@index([matchId, innings])
 }
