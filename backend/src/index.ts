@@ -9,6 +9,7 @@ import { requestBallCommentary, requestInningsSummary } from "./services/ai-clie
 import { PredictionError } from "./domain/prediction.js";
 import { SimulationError, startBallSimulator } from "./services/simulator.service.js";
 import { authenticateToken, requireAdmin } from "./middleware/auth.js";
+import { createCorsMiddleware } from "./middleware/cors.js";
 import { prisma } from "./lib/prisma.js";
 import { attachBallWebSocket } from "./realtime/ball-websocket.js";
 
@@ -35,6 +36,7 @@ function onBallCommitted(ball: { matchId: string; seq: number; completedInnings?
   }
 }
 
+app.use(createCorsMiddleware());
 app.use(express.json());
 app.use(createRoutes(routeServices, {
   authenticate: authenticateToken,
