@@ -1,7 +1,7 @@
 import type { ChatService } from "../routes/contracts.js";
 import { prisma } from "../lib/prisma.js";
 import { moderateChatMessage } from "./ai-client.js";
-import { createChatRateLimiter } from "./chat-rate-limiter.js";
+import { createChatRateLimiter, createRedisChatRateLimiter } from "./chat-rate-limiter.js";
 
 export class ChatError extends Error {
   constructor(
@@ -16,7 +16,10 @@ export class ChatError extends Error {
 const LOCAL_BLOCKED_PATTERN =
   /\b(fuck|fucking|shit|bitch|bastard|asshole|idiot|stupid|loser|kill yourself|kys|die|slur|whore|slut|dick|cock|pussy|cunt|nigger|faggot|retard|madarchod|bhenchod|chutiya|gaandu|harami|kamina)\b/i;
 
-const chatRateLimiter = createChatRateLimiter({ maxMessages: 5, windowMs: 10_000 });
+const redisUrl = process.env["REDIS_URL"]?.trim();
+const chatRateLimiter = redisUrl
+  ? createRedisChatRateLimiter(redisUrl, { maxMessages: 5, windowMs: 10_000 })
+  : createChatRateLimiter({ maxMessages: 5, windowMs: 10_000 });
 
 function isForeignKeyError(error: unknown): boolean {
   return (
@@ -84,7 +87,7 @@ export const chatService: ChatService = {
     }
 
     // Enforce rate limit (5 messages per 10 seconds per user) before calling AI moderation.
-    const rate = chatRateLimiter.check(userId);
+    const rate = await chatRateLimiter.check(userId);
     if (!rate.allowed) {
       throw new ChatError(
         429,
