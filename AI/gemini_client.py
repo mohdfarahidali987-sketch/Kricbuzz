@@ -64,10 +64,17 @@ def fallback_commentary(match: dict[str, Any], ball: dict[str, Any]) -> str:
     return f"{runs} run{'s' if runs != 1 else ''} taken at {over_label} for {team}."
 
 
+_GEMINI_COMMENTARY_EVENTS = {"TWO", "THREE", "FOUR", "SIX", "WICKET", "WIDE"}
+
+
 def generate_commentary(match: dict[str, Any], ball: dict[str, Any]) -> tuple[str, str]:
     """Generate one crisp line of commentary strictly from the ball data."""
     global _commentary_cooldown_until
-    if time.monotonic() < _commentary_cooldown_until:
+    event = str(ball.get("event") or "").upper()
+    if (
+        (event and event not in _GEMINI_COMMENTARY_EVENTS and not ball.get("wicket"))
+        or time.monotonic() < _commentary_cooldown_until
+    ):
         return fallback_commentary(match, ball), "fallback"
 
     client = _get_client()
