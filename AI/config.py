@@ -26,6 +26,6 @@ def normalize_database_url(raw_url: str) -> str:
 
 
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 DATABASE_URL: str = normalize_database_url(os.getenv("DATABASE_URL", "").strip())
 AI_PORT: int = int(os.getenv("AI_PORT", "8000"))
