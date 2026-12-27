@@ -47,6 +47,7 @@ export interface MatchService {
   list(): Result;
   balls(matchId: string, since: number): Result;
   create(input: CreateMatchInput): Result;
+  summaries?(matchId: string): Result;
 }
 
 export interface PredictionService {

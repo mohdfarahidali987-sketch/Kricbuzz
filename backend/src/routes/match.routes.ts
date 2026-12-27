@@ -44,5 +44,13 @@ export function matchRoutes(service: MatchService) {
     res.json(await service.balls(req.params.id, since));
   });
 
+  router.get("/matches/:id/summaries", async (req, res) => {
+    if (!service.summaries) {
+      res.json({ summaries: [] });
+      return;
+    }
+    res.json(await service.summaries(req.params.id));
+  });
+
   return router;
 }

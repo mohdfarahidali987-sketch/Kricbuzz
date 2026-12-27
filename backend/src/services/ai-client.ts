@@ -82,3 +82,27 @@ export async function moderateChatMessage(
     clearTimeout(timer);
   }
 }
+
+export async function requestInningsSummary(
+  matchId: string,
+  innings: number,
+  timeoutMs = 15_000,
+): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${getAiServiceUrl()}/innings-summary`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ match_id: matchId, innings }),
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { summary?: unknown };
+    return data.summary ?? null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

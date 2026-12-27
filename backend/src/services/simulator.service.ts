@@ -66,7 +66,7 @@ export async function simulateMatchBall(matchId: string, options: { immediate?: 
     if (!clock) throw new Error("Database clock unavailable");
     const elapsed = match.simulatedAt ? clock.now.getTime() - match.simulatedAt.getTime() : INTERVAL_MS;
     if (!options.immediate && elapsed < INTERVAL_MS) {
-      return { ball: null, retryAfterMs: INTERVAL_MS - elapsed };
+      return { ball: null, retryAfterMs: INTERVAL_MS - elapsed, completedInnings: null };
     }
 
     const key = currentKey(matchId, match.currentInnings, match.legalBalls);
@@ -113,7 +113,11 @@ export async function simulateMatchBall(matchId: string, options: { immediate?: 
         },
       });
     }
-    return { ball, retryAfterMs: INTERVAL_MS };
+    return {
+      ball,
+      retryAfterMs: INTERVAL_MS,
+      completedInnings: score.inningsEnded ? key.innings : null,
+    };
   }, { maxWait: 10_000, timeout: 15_000 });
 }
 
@@ -125,7 +129,9 @@ export function simulateMatchOnce(matchId: string) {
   return simulateMatchBall(matchId, { immediate: true });
 }
 
-export function startBallSimulator(onBall?: (ball: { matchId: string; seq: number }) => void) {
+export function startBallSimulator(
+  onBall?: (ball: { matchId: string; seq: number; completedInnings?: number | null }) => void,
+) {
   if (process.env["BALL_SIMULATOR_ENABLED"] === "false") return async () => {};
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -148,7 +154,13 @@ export function startBallSimulator(onBall?: (ball: { matchId: string; seq: numbe
         console.log("Ball simulator ready for match demo");
       } else {
         const result = await simulateDemoBall();
-        if (result.ball) onBall?.(result.ball);
+        if (result.ball) {
+          onBall?.({
+            matchId: result.ball.matchId,
+            seq: result.ball.seq,
+            completedInnings: result.completedInnings,
+          });
+        }
         delay = result.retryAfterMs;
         accountForElapsed = true;
       }

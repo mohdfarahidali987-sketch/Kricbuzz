@@ -178,15 +178,20 @@ test("publishes ball, commentary, and chat across 2 WebSocket hub instances via 
     await waitFor(() => client1.readyState === WebSocket.OPEN && client2.readyState === WebSocket.OPEN);
     await new Promise((resolve) => setTimeout(resolve, 30));
 
-    // Instance 1 commits a ball, pushes commentary, and broadcasts a chat message.
+    // Instance 1 commits a ball, pushes commentary, broadcasts chat, and publishes innings summary.
     const nextBall = { matchId: "demo", seq: 2, runs: 6 };
     balls.push(nextBall);
     stop1.publish("demo", nextBall);
     stop1.publishCommentary("demo", 2, "Massive six over mid-wicket!");
     stop1.publishChat("demo", { id: "chat-1", text: "What a hit!" });
+    stop1.publishInningsSummary("demo", {
+      id: "sum-1",
+      innings: 1,
+      highlights: ["H1", "H2", "H3"],
+    });
 
-    await waitFor(() => received1.length === 3 && received2.length === 3, 1000);
-    expect(received1.map((m) => m.type)).toEqual(["ball", "commentary", "chat"]);
+    await waitFor(() => received1.length === 4 && received2.length === 4, 1000);
+    expect(received1.map((m) => m.type)).toEqual(["ball", "commentary", "chat", "innings_summary"]);
     expect(received2).toEqual(received1);
   } finally {
     client1.terminate();
@@ -282,15 +287,20 @@ test("publishes ball, commentary, and chat across 2 WebSocket hub instances via 
     await waitFor(() => client1.readyState === WebSocket.OPEN && client2.readyState === WebSocket.OPEN);
     await new Promise((resolve) => setTimeout(resolve, 30));
 
-    // Instance 1 commits a ball, pushes commentary, and broadcasts a chat message.
+    // Instance 1 commits a ball, pushes commentary, broadcasts chat, and publishes innings summary.
     const nextBall = { matchId: "demo", seq: 2, runs: 6 };
     balls.push(nextBall);
     stop1.publish("demo", nextBall);
     stop1.publishCommentary("demo", 2, "Massive six over mid-wicket!");
     stop1.publishChat("demo", { id: "chat-1", text: "What a hit!" });
+    stop1.publishInningsSummary("demo", {
+      id: "sum-1",
+      innings: 1,
+      highlights: ["H1", "H2", "H3"],
+    });
 
-    await waitFor(() => received1.length === 3 && received2.length === 3, 1000);
-    expect(received1.map((m) => m.type)).toEqual(["ball", "commentary", "chat"]);
+    await waitFor(() => received1.length === 4 && received2.length === 4, 1000);
+    expect(received1.map((m) => m.type)).toEqual(["ball", "commentary", "chat", "innings_summary"]);
     expect(received2).toEqual(received1);
   } finally {
     client1.terminate();

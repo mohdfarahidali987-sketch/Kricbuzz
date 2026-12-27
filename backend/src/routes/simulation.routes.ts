@@ -2,10 +2,10 @@ import { Router, type RequestHandler } from "express";
 import type { Result } from "./contracts.js";
 import { SimulationError, simulateMatchOnce } from "../services/simulator.service.js";
 
-export type SimulatedBall = { matchId: string; seq: number };
+export type SimulatedBall = { matchId: string; seq: number; completedInnings?: number | null };
 
 export type SimulationRouteOptions = {
-  simulate?: (matchId: string) => Result<{ ball: unknown }>;
+  simulate?: (matchId: string) => Result<{ ball: unknown; completedInnings?: number | null }>;
   beforeSimulation: RequestHandler | RequestHandler[];
   onBall?: (ball: SimulatedBall) => void;
 };
@@ -27,8 +27,13 @@ export function simulationRoutes({ simulate = simulateMatchOnce, beforeSimulatio
       return;
     }
     try {
-      const { ball } = await simulate(id);
-      if (onBall && isSimulatedBall(ball)) onBall(ball);
+      const { ball, completedInnings } = await simulate(id);
+      if (onBall && isSimulatedBall(ball)) {
+        onBall({
+          ...ball,
+          ...(completedInnings !== undefined ? { completedInnings } : {}),
+        });
+      }
       res.status(201).json({ ball });
     } catch (error) {
       if (error instanceof SimulationError) {

@@ -19,4 +19,12 @@ export const matchService: MatchService = {
     });
     return { balls };
   },
+
+  async summaries(matchId) {
+    const summaries = await prisma.inningsSummary.findMany({
+      where: { matchId },
+      orderBy: { innings: "asc" },
+    });
+    return { summaries };
+  },
 };

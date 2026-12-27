@@ -20,6 +20,12 @@ export type MatchPubSubEvent =
       originId: string;
       matchId: string;
       message: unknown;
+    }
+  | {
+      kind: "innings_summary";
+      originId: string;
+      matchId: string;
+      summary: unknown;
     };
 
 export type MatchPubSub = {

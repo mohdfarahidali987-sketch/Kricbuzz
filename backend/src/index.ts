@@ -5,7 +5,7 @@ import { createRoutes } from "./routes/index.js";
 import { routeServices, ServiceUnavailableError } from "./services/unavailable.js";
 import { AuthError } from "./services/auth.service.js";
 import { ChatError } from "./services/chat.service.js";
-import { requestBallCommentary } from "./services/ai-client.js";
+import { requestBallCommentary, requestInningsSummary } from "./services/ai-client.js";
 import { PredictionError } from "./domain/prediction.js";
 import { SimulationError, startBallSimulator } from "./services/simulator.service.js";
 import { authenticateToken, requireAdmin } from "./middleware/auth.js";
@@ -18,14 +18,21 @@ const port = Number(process.env["PORT"] ?? 3000);
 let stopSimulator: (() => Promise<void>) | undefined;
 let stopWebSocket: ReturnType<typeof attachBallWebSocket> | undefined;
 
-function onBallCommitted(ball: { matchId: string; seq: number }) {
-  // Fan out immediately without waiting for AI commentary.
+function onBallCommitted(ball: { matchId: string; seq: number; completedInnings?: number | null }) {
+  // Fan out immediately without waiting for AI commentary or innings summary.
   stopWebSocket?.publish(ball.matchId, ball);
   void requestBallCommentary(ball.matchId, ball.seq).then((commentary) => {
     if (commentary) {
       stopWebSocket?.publishCommentary(ball.matchId, ball.seq, commentary);
     }
   });
+  if (typeof ball.completedInnings === "number" && ball.completedInnings >= 1) {
+    void requestInningsSummary(ball.matchId, ball.completedInnings).then((summary) => {
+      if (summary) {
+        stopWebSocket?.publishInningsSummary(ball.matchId, summary);
+      }
+    });
+  }
 }
 
 app.use(express.json());

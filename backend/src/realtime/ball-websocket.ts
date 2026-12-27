@@ -99,6 +99,10 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
     broadcastJson(matchId, JSON.stringify({ type: "chat", matchId, message }));
   }
 
+  function deliverInningsSummaryLocally(matchId: string, summary: unknown) {
+    broadcastJson(matchId, JSON.stringify({ type: "innings_summary", matchId, summary }));
+  }
+
   const unsubscribePubSub = pubsub?.subscribe((event: MatchPubSubEvent) => {
     if (event.originId === pubsub.originId) return;
     if (event.kind === "ball") {
@@ -107,6 +111,8 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
       deliverCommentaryLocally(event.matchId, event.seq, event.commentary);
     } else if (event.kind === "chat") {
       deliverChatLocally(event.matchId, event.message);
+    } else if (event.kind === "innings_summary") {
+      deliverInningsSummaryLocally(event.matchId, event.summary);
     }
   });
 
@@ -129,6 +135,11 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
   function publishChat(matchId: string, message: unknown) {
     deliverChatLocally(matchId, message);
     pubsub?.publish({ kind: "chat", originId: pubsub.originId, matchId, message });
+  }
+
+  function publishInningsSummary(matchId: string, summary: unknown) {
+    deliverInningsSummaryLocally(matchId, summary);
+    pubsub?.publish({ kind: "innings_summary", originId: pubsub.originId, matchId, summary });
   }
 
   function upgrade(request: import("node:http").IncomingMessage, socket: import("node:stream").Duplex, head: Buffer) {
@@ -181,5 +192,5 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
     await new Promise<void>((resolve) => wss.close(() => resolve()));
   }
 
-  return Object.assign(stop, { publish, publishCommentary, publishChat });
+  return Object.assign(stop, { publish, publishCommentary, publishChat, publishInningsSummary });
 }
