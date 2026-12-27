@@ -43,6 +43,9 @@ async function request<T>(
         : `Request failed (${response.status})`;
     throw new ApiError(response.status, message);
   }
+  if (!data || typeof data !== "object") {
+    throw new ApiError(response.status, "Unexpected non-JSON response from API");
+  }
   return data as T;
 }
 

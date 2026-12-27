@@ -14,7 +14,7 @@ export default function HomePage() {
     setError(null);
     try {
       const data = await api.listMatches();
-      setMatches(data.matches);
+      setMatches(Array.isArray(data.matches) ? data.matches : []);
     } catch {
       setError("Could not load matches. Make sure the backend server is running.");
     } finally {
@@ -115,7 +115,7 @@ export default function HomePage() {
                     {featured.runs}/{featured.wickets}
                   </span>
                   <span className="text-sm font-medium text-slate-500 tabular-nums">
-                    ({featured.overs} ov · CRR {featured.runRate.toFixed(2)})
+                    ({featured.overs} ov · CRR {Number(featured.runRate ?? 0).toFixed(2)})
                   </span>
                 </div>
               </div>
