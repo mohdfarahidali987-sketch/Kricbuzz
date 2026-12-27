@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/dist
+AI/.venv
+**/__pycache__
+**/*.pyc
+db/generated
+.git
+**/.env
+.DS_Store
