@@ -19,16 +19,22 @@ const port = Number(process.env["PORT"] ?? 3000);
 let stopSimulator: (() => Promise<void>) | undefined;
 let stopWebSocket: ReturnType<typeof attachBallWebSocket> | undefined;
 
-function onBallCommitted(ball: { matchId: string; seq: number; completedInnings?: number | null }) {
+function onBallCommitted(ball: {
+  matchId: string;
+  seq: number;
+  completedInnings?: number | null;
+  [key: string]: unknown;
+}) {
+  const { completedInnings, ...feedBall } = ball;
   // Fan out immediately without waiting for AI commentary or innings summary.
-  stopWebSocket?.publish(ball.matchId, ball);
+  stopWebSocket?.publish(ball.matchId, feedBall);
   void requestBallCommentary(ball.matchId, ball.seq).then((commentary) => {
     if (commentary) {
       stopWebSocket?.publishCommentary(ball.matchId, ball.seq, commentary);
     }
   });
-  if (typeof ball.completedInnings === "number" && ball.completedInnings >= 1) {
-    void requestInningsSummary(ball.matchId, ball.completedInnings).then((summary) => {
+  if (typeof completedInnings === "number" && completedInnings >= 1) {
+    void requestInningsSummary(ball.matchId, completedInnings).then((summary) => {
       if (summary) {
         stopWebSocket?.publishInningsSummary(ball.matchId, summary);
       }

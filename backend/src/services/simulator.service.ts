@@ -129,8 +129,14 @@ export function simulateMatchOnce(matchId: string) {
   return simulateMatchBall(matchId, { immediate: true });
 }
 
+export type SimulatedBallEvent = NonNullable<
+  Awaited<ReturnType<typeof simulateMatchBall>>["ball"]
+> & {
+  completedInnings?: number | null;
+};
+
 export function startBallSimulator(
-  onBall?: (ball: { matchId: string; seq: number; completedInnings?: number | null }) => void,
+  onBall?: (ball: SimulatedBallEvent) => void,
 ) {
   if (process.env["BALL_SIMULATOR_ENABLED"] === "false") return async () => {};
   let stopped = false;
@@ -156,8 +162,7 @@ export function startBallSimulator(
         const result = await simulateDemoBall();
         if (result.ball) {
           onBall?.({
-            matchId: result.ball.matchId,
-            seq: result.ball.seq,
+            ...result.ball,
             completedInnings: result.completedInnings,
           });
         }
