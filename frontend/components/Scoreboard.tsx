@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import {
+  formatBallOver,
   getBallChipClass,
   getBallShortLabel,
   getBattingTeam,
@@ -7,6 +9,8 @@ import {
   type Match,
   type WsStatus,
 } from "@/lib/types";
+
+const WICKET_ALERTS_KEY = "krikbuzz_wicket_alerts";
 
 interface ScoreboardProps {
   match: Match;
@@ -58,6 +62,102 @@ export function Scoreboard({
   const bowlingTeam = getBowlingTeam(match);
   const badge = WS_BADGE[wsStatus];
 
+  const [alertsSupported, setAlertsSupported] = useState(false);
+  const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [alertHint, setAlertHint] = useState<string | null>(null);
+  const notifiedSeqRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    setAlertsSupported(true);
+    try {
+      const saved = window.localStorage.getItem(WICKET_ALERTS_KEY) === "true";
+      if (saved && Notification.permission === "granted") {
+        setAlertsEnabled(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      !alertsEnabled ||
+      lastWicketSeq === null ||
+      lastWicketSeq === notifiedSeqRef.current ||
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      Notification.permission !== "granted"
+    ) {
+      return;
+    }
+
+    notifiedSeqRef.current = lastWicketSeq;
+    const wicketBall = balls.find((b) => b.seq === lastWicketSeq);
+    const overText = wicketBall ? `Over ${formatBallOver(wicketBall)}` : `Over ${match.overs}`;
+    const body = `${battingTeam} ${match.runs}/${match.wickets} (${overText}) · ${match.homeTeam} vs ${match.awayTeam}`;
+
+    try {
+      new Notification(`WICKET! ${battingTeam} lose a wicket`, {
+        body,
+        tag: `krikbuzz-wicket-${match.id}-${lastWicketSeq}`,
+      });
+    } catch {
+      // Ignore environments that restrict Notification constructor
+    }
+  }, [
+    alertsEnabled,
+    lastWicketSeq,
+    balls,
+    battingTeam,
+    match.id,
+    match.homeTeam,
+    match.awayTeam,
+    match.runs,
+    match.wickets,
+    match.overs,
+  ]);
+
+  const handleToggleAlerts = async () => {
+    if (!alertsSupported || typeof window === "undefined" || !("Notification" in window)) return;
+    setAlertHint(null);
+
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      try {
+        window.localStorage.setItem(WICKET_ALERTS_KEY, "false");
+      } catch {
+        // Ignore storage errors
+      }
+      return;
+    }
+
+    if (Notification.permission === "denied") {
+      setAlertHint("Browser notifications are blocked. Enable them in site settings.");
+      return;
+    }
+
+    const permission =
+      Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+
+    if (permission === "granted") {
+      setAlertsEnabled(true);
+      try {
+        window.localStorage.setItem(WICKET_ALERTS_KEY, "true");
+        new Notification("Wicket alerts enabled", {
+          body: `You'll be notified live whenever a wicket falls in ${match.homeTeam} vs ${match.awayTeam}.`,
+          tag: `krikbuzz-alerts-on-${match.id}`,
+        });
+      } catch {
+        // Ignore notification/storage errors
+      }
+    } else {
+      setAlertHint("Notification permission was not granted.");
+    }
+  };
+
   const currentOverIndex = Math.floor(match.legalBalls / 6);
   const thisOverBalls = balls.filter(
     (ball) => ball.innings === match.currentInnings && ball.over === currentOverIndex,
@@ -92,7 +192,24 @@ export function Scoreboard({
           <span className="hidden sm:inline truncate">{match.venue}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {alertsSupported && (
+            <button
+              type="button"
+              onClick={() => void handleToggleAlerts()}
+              aria-pressed={alertsEnabled}
+              title="Toggle browser push notifications for wickets"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#009270] cursor-pointer ${
+                alertsEnabled
+                  ? "border-emerald-300 bg-[#e6f5f1] text-[#005f49]"
+                  : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <span aria-hidden="true">{alertsEnabled ? "🔔" : "🔕"}</span>
+              <span>{alertsEnabled ? "Wicket Alerts On" : "Wicket Alerts"}</span>
+            </button>
+          )}
+
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide ${badge.bg}`}
             role="status"
@@ -114,6 +231,15 @@ export function Scoreboard({
           )}
         </div>
       </div>
+
+      {alertHint && (
+        <div
+          role="status"
+          className="border-b border-amber-100 bg-amber-50 px-4 py-1.5 text-xs text-amber-800"
+        >
+          {alertHint}
+        </div>
+      )}
 
       {isRecentWicket && (
         <div
