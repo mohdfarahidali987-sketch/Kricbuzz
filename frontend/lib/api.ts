@@ -2,6 +2,7 @@ import type {
   AuthResponse,
   Ball,
   ChatMessage,
+  InningsSummary,
   LeaderboardEntry,
   Match,
   Prediction,
@@ -81,6 +82,12 @@ export const api = {
   getBalls(matchId: string, since = 0) {
     return request<{ balls: Ball[] }>(
       `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`,
+    );
+  },
+
+  getInningsSummaries(matchId: string) {
+    return request<{ summaries: InningsSummary[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/summaries`,
     );
   },
 

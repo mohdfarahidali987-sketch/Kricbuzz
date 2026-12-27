@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { AskTheMatch } from "@/components/AskTheMatch";
 import { BallFeed } from "@/components/BallFeed";
 import { FanChat } from "@/components/FanChat";
+import { InningsSummaryCard } from "@/components/InningsSummaryCard";
 import { Layout } from "@/components/Layout";
 import { Leaderboard } from "@/components/Leaderboard";
 import { PredictionCard } from "@/components/PredictionCard";
 import { Scoreboard } from "@/components/Scoreboard";
 import { ApiError, api, getWebSocketUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import type { Ball, ChatMessage, LeaderboardEntry, Match, Prediction, WsStatus } from "@/lib/types";
+import type { Ball, ChatMessage, InningsSummary, LeaderboardEntry, Match, Prediction, WsStatus } from "@/lib/types";
 
 type MobileTab = "feed" | "predict" | "chat" | "ask" | "board";
 
@@ -32,6 +33,7 @@ export default function MatchDetailPage() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [summaries, setSummaries] = useState<InningsSummary[]>([]);
 
   const [loadingMatch, setLoadingMatch] = useState(true);
   const [matchError, setMatchError] = useState<string | null>(null);
@@ -110,6 +112,13 @@ export default function MatchDetailPage() {
     });
   }, []);
 
+  const upsertSummary = useCallback((incoming: InningsSummary) => {
+    setSummaries((prev) => {
+      const rest = prev.filter((item) => item.innings !== incoming.innings);
+      return [...rest, incoming].sort((a, b) => a.innings - b.innings);
+    });
+  }, []);
+
   // Initial load for match + balls + leaderboard + chat
   useEffect(() => {
     if (!matchId) return;
@@ -122,9 +131,10 @@ export default function MatchDetailPage() {
       setLoadingLeaderboard(true);
       setLoadingChat(true);
       try {
-        const [matchResult, ballsResult] = await Promise.all([
+        const [matchResult, ballsResult, summariesResult] = await Promise.all([
           api.listMatches(),
           api.getBalls(matchId, 0),
+          api.getInningsSummaries(matchId).catch(() => ({ summaries: [] })),
         ]);
         if (cancelled) return;
         const found = matchResult.matches.find((item) => item.id === matchId);
@@ -135,6 +145,7 @@ export default function MatchDetailPage() {
         }
         setMatch(found);
         setBalls(ballsResult.balls);
+        setSummaries(summariesResult.summaries);
         const maxSeq = ballsResult.balls.reduce((max, b) => Math.max(max, b.seq), 0);
         lastSeqRef.current = maxSeq;
         setLatestSeq(maxSeq > 0 ? maxSeq : null);
@@ -205,10 +216,20 @@ export default function MatchDetailPage() {
             type?: string;
             commentary?: string;
             message?: ChatMessage;
+            summary?: InningsSummary;
           };
 
           if (payload.type === "chat" && payload.message && typeof payload.message.id === "string") {
             appendChatMessage(payload.message);
+            return;
+          }
+
+          if (
+            payload.type === "innings_summary" &&
+            payload.summary &&
+            typeof payload.summary.innings === "number"
+          ) {
+            upsertSummary(payload.summary);
             return;
           }
 
@@ -271,7 +292,7 @@ export default function MatchDetailPage() {
       }
       socket?.close();
     };
-  }, [matchId, loadingMatch, hasMatch, refreshMatch, refreshLeaderboard, refreshPredictions, appendChatMessage]);
+  }, [matchId, loadingMatch, hasMatch, refreshMatch, refreshLeaderboard, refreshPredictions, appendChatMessage, upsertSummary]);
 
   const handleSimulate = async () => {
     if (!token || !matchId) return;
@@ -382,7 +403,8 @@ export default function MatchDetailPage() {
           {/* Mobile Panels */}
           <div className="lg:hidden">
             {activeTab === "feed" && (
-              <div id="panel-feed" role="tabpanel" aria-labelledby="tab-feed">
+              <div id="panel-feed" role="tabpanel" aria-labelledby="tab-feed" className="space-y-4">
+                <InningsSummaryCard summaries={summaries} />
                 <BallFeed balls={balls} loading={false} latestSeq={latestSeq} />
               </div>
             )}
@@ -429,6 +451,7 @@ export default function MatchDetailPage() {
           {/* Desktop 2-Column Broadcast Layout */}
           <div className="hidden gap-4 lg:grid lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
+              <InningsSummaryCard summaries={summaries} />
               <BallFeed balls={balls} loading={false} latestSeq={latestSeq} />
               <AskTheMatch matchId={match.id} />
             </div>

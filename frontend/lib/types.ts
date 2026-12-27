@@ -70,6 +70,19 @@ export interface ChatMessage {
   userName?: string;
 }
 
+export interface InningsSummary {
+  id: string;
+  matchId: string;
+  innings: number;
+  battingTeam: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  summary: string;
+  highlights: string[];
+  createdAt?: string;
+}
+
 export type WsStatus = "connecting" | "live" | "reconnecting" | "offline";
 
 export function getBattingTeam(match: Match): string {
