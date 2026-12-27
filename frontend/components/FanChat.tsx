@@ -50,7 +50,9 @@ export function FanChat({
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 422) {
-          setError(err.message || "Message blocked by moderation. Please keep chat respectful.");
+          setError(
+            err.message || "You cannot send abusive words in fan chat. Please keep chat respectful.",
+          );
         } else if (err.status === 429) {
           setError("Slow down — max 5 messages every 10 seconds.");
         } else {
@@ -139,9 +141,17 @@ export function FanChat({
           {error && (
             <div
               role="alert"
-              className="mb-2 rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-700"
+              className="mb-2 flex items-start justify-between gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 shadow-2xs"
             >
-              {error}
+              <span>⚠ {error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Dismiss warning"
+                className="shrink-0 text-red-600 hover:text-red-900 cursor-pointer"
+              >
+                ✕
+              </button>
             </div>
           )}
           <div className="flex gap-2">
@@ -152,10 +162,17 @@ export function FanChat({
               id="fan-chat-input"
               type="text"
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder="Say something about the match…"
               maxLength={500}
-              className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#009270] focus:outline-none focus:ring-2 focus:ring-[#009270]/25"
+              className={`min-w-0 flex-1 rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                error
+                  ? "border-red-400 focus:border-red-500 focus:ring-red-200"
+                  : "border-slate-300 focus:border-[#009270] focus:ring-[#009270]/25"
+              }`}
             />
             <button
               type="submit"

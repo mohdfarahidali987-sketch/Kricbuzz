@@ -96,19 +96,20 @@ export const chatService: ChatService = {
       );
     }
 
-    // Run Gemini AI moderation via Python service; fall back locally if AI service is down.
-    const moderation = await moderateChatMessage(text);
-    if (moderation) {
-      if (!moderation.allowed) {
-        throw new ChatError(
-          422,
-          moderation.reason || "Message blocked by moderation. Please keep chat respectful.",
-        );
-      }
-    } else if (LOCAL_BLOCKED_PATTERN.test(text)) {
+    // Fast local block before calling the AI service so obvious abuse never waits or slips through.
+    if (LOCAL_BLOCKED_PATTERN.test(text)) {
       throw new ChatError(
         422,
-        "Message blocked by moderation: abusive or disrespectful language detected.",
+        "You cannot send abusive words in fan chat. Please keep chat respectful.",
+      );
+    }
+
+    // Run Gemini AI moderation via Python service.
+    const moderation = await moderateChatMessage(text, 3_500);
+    if (moderation && !moderation.allowed) {
+      throw new ChatError(
+        422,
+        moderation.reason || "You cannot send abusive words in fan chat. Please keep chat respectful.",
       );
     }
 
