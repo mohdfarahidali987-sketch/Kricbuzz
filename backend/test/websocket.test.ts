@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { WebSocket } from "ws";
 import { attachBallWebSocket } from "../src/realtime/ball-websocket.js";
 import { createBallFeed } from "../src/realtime/ball-feed.js";
+import type { MatchPubSub, MatchPubSubEvent } from "../src/realtime/redis-pubsub.js";
 
 async function waitFor(check: () => boolean, timeout = 4000) {
   const deadline = Date.now() + timeout;
@@ -128,6 +129,75 @@ test("publishCommentary broadcasts commentary updates without affecting ball seq
   }
 });
 
+test("publishes ball, commentary, and chat across 2 WebSocket hub instances via pubsub", async () => {
+  const handlers = new Set<(event: MatchPubSubEvent) => void>();
+  const makeBus = (originId: string): MatchPubSub => ({
+    originId,
+    publish(event) {
+      for (const handler of handlers) handler(event);
+    },
+    subscribe(handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+    async close() {},
+  });
+
+  const balls = [{ seq: 1, runs: 1 }];
+  const server1 = createServer();
+  const server2 = createServer();
+  const stop1 = attachBallWebSocket(server1, {
+    pollMs: 60_000,
+    pubsub: makeBus("instance-1"),
+    matchHead: async () => balls.at(-1)!.seq,
+    readBalls: async (_id, since, limit) => balls.filter((b) => b.seq > since).slice(0, limit),
+  });
+  const stop2 = attachBallWebSocket(server2, {
+    pollMs: 60_000,
+    pubsub: makeBus("instance-2"),
+    matchHead: async () => balls.at(-1)!.seq,
+    readBalls: async (_id, since, limit) => balls.filter((b) => b.seq > since).slice(0, limit),
+  });
+
+  await new Promise<void>((resolve) => server1.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server2.listen(0, "127.0.0.1", resolve));
+  const addr1 = server1.address();
+  const addr2 = server2.address();
+  if (!addr1 || typeof addr1 === "string" || !addr2 || typeof addr2 === "string") {
+    throw new Error("Expected TCP addresses");
+  }
+
+  const client1 = new WebSocket(`ws://127.0.0.1:${addr1.port}/ws?matchId=demo&since=1`);
+  const client2 = new WebSocket(`ws://127.0.0.1:${addr2.port}/ws?matchId=demo&since=1`);
+  const received1: Array<{ type: string; seq?: number; commentary?: string; message?: { id: string } }> = [];
+  const received2: Array<{ type: string; seq?: number; commentary?: string; message?: { id: string } }> = [];
+  client1.on("message", (data) => received1.push(JSON.parse(data.toString())));
+  client2.on("message", (data) => received2.push(JSON.parse(data.toString())));
+
+  try {
+    await waitFor(() => client1.readyState === WebSocket.OPEN && client2.readyState === WebSocket.OPEN);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    // Instance 1 commits a ball, pushes commentary, and broadcasts a chat message.
+    const nextBall = { matchId: "demo", seq: 2, runs: 6 };
+    balls.push(nextBall);
+    stop1.publish("demo", nextBall);
+    stop1.publishCommentary("demo", 2, "Massive six over mid-wicket!");
+    stop1.publishChat("demo", { id: "chat-1", text: "What a hit!" });
+
+    await waitFor(() => received1.length === 3 && received2.length === 3, 1000);
+    expect(received1.map((m) => m.type)).toEqual(["ball", "commentary", "chat"]);
+    expect(received2).toEqual(received1);
+  } finally {
+    client1.terminate();
+    client2.terminate();
+    await stop1();
+    await stop2();
+    await new Promise<void>((resolve) => server1.close(() => resolve()));
+    await new Promise<void>((resolve) => server2.close(() => resolve()));
+  }
+});
+
 test("publishChat broadcasts chat messages to matching match subscribers", async () => {
   const server = createServer();
   const stop = attachBallWebSocket(server, {
@@ -160,5 +230,74 @@ test("publishChat broadcasts chat messages to matching match subscribers", async
     client.terminate();
     await stop();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("publishes ball, commentary, and chat across 2 WebSocket hub instances via pubsub", async () => {
+  const handlers = new Set<(event: MatchPubSubEvent) => void>();
+  const makeBus = (originId: string): MatchPubSub => ({
+    originId,
+    publish(event) {
+      for (const handler of handlers) handler(event);
+    },
+    subscribe(handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+    async close() {},
+  });
+
+  const balls = [{ seq: 1, runs: 1 }];
+  const server1 = createServer();
+  const server2 = createServer();
+  const stop1 = attachBallWebSocket(server1, {
+    pollMs: 60_000,
+    pubsub: makeBus("instance-1"),
+    matchHead: async () => balls.at(-1)!.seq,
+    readBalls: async (_id, since, limit) => balls.filter((b) => b.seq > since).slice(0, limit),
+  });
+  const stop2 = attachBallWebSocket(server2, {
+    pollMs: 60_000,
+    pubsub: makeBus("instance-2"),
+    matchHead: async () => balls.at(-1)!.seq,
+    readBalls: async (_id, since, limit) => balls.filter((b) => b.seq > since).slice(0, limit),
+  });
+
+  await new Promise<void>((resolve) => server1.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server2.listen(0, "127.0.0.1", resolve));
+  const addr1 = server1.address();
+  const addr2 = server2.address();
+  if (!addr1 || typeof addr1 === "string" || !addr2 || typeof addr2 === "string") {
+    throw new Error("Expected TCP addresses");
+  }
+
+  const client1 = new WebSocket(`ws://127.0.0.1:${addr1.port}/ws?matchId=demo&since=1`);
+  const client2 = new WebSocket(`ws://127.0.0.1:${addr2.port}/ws?matchId=demo&since=1`);
+  const received1: Array<{ type: string; seq?: number; commentary?: string; message?: { id: string } }> = [];
+  const received2: Array<{ type: string; seq?: number; commentary?: string; message?: { id: string } }> = [];
+  client1.on("message", (data) => received1.push(JSON.parse(data.toString())));
+  client2.on("message", (data) => received2.push(JSON.parse(data.toString())));
+
+  try {
+    await waitFor(() => client1.readyState === WebSocket.OPEN && client2.readyState === WebSocket.OPEN);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    // Instance 1 commits a ball, pushes commentary, and broadcasts a chat message.
+    const nextBall = { matchId: "demo", seq: 2, runs: 6 };
+    balls.push(nextBall);
+    stop1.publish("demo", nextBall);
+    stop1.publishCommentary("demo", 2, "Massive six over mid-wicket!");
+    stop1.publishChat("demo", { id: "chat-1", text: "What a hit!" });
+
+    await waitFor(() => received1.length === 3 && received2.length === 3, 1000);
+    expect(received1.map((m) => m.type)).toEqual(["ball", "commentary", "chat"]);
+    expect(received2).toEqual(received1);
+  } finally {
+    client1.terminate();
+    client2.terminate();
+    await stop1();
+    await stop2();
+    await new Promise<void>((resolve) => server1.close(() => resolve()));
+    await new Promise<void>((resolve) => server2.close(() => resolve()));
   }
 });

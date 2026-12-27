@@ -2,11 +2,14 @@ import type { Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { prisma } from "../lib/prisma.js";
 import { createBallFeed, type ReadBalls } from "./ball-feed.js";
+import { createRedisPubSub, type MatchPubSub, type MatchPubSubEvent } from "./redis-pubsub.js";
 
 type Options = {
   readBalls?: ReadBalls;
   matchHead?: (matchId: string) => Promise<number | null>;
   pollMs?: number;
+  pubsub?: MatchPubSub;
+  redisUrl?: string;
 };
 
 export function attachBallWebSocket(server: Server, options: Options = {}) {
@@ -24,14 +27,29 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
     return match ? (match.balls[0]?.seq ?? 0) : null;
   });
   let lastError = 0;
+  const logError = (label: string, error: unknown) => {
+    if (Date.now() - lastError < 10_000) return;
+    lastError = Date.now();
+    console.error(`${label}:`, error instanceof Error ? error.name : "Unknown error");
+  };
+
   const feed = createBallFeed(readBalls, {
     ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
     onError(error) {
-      if (Date.now() - lastError < 10_000) return;
-      lastError = Date.now();
-      console.error("Ball feed read failed:", error instanceof Error ? error.name : "Unknown error");
+      logError("Ball feed read failed", error);
     },
   });
+
+  const resolvedRedisUrl = options.redisUrl ?? process.env["REDIS_URL"]?.trim();
+  const ownsPubSub = !options.pubsub && Boolean(resolvedRedisUrl);
+  const pubsub: MatchPubSub | undefined = options.pubsub ?? (
+    resolvedRedisUrl
+      ? createRedisPubSub(resolvedRedisUrl, {
+          onError: (error) => logError("Redis pub/sub error", error),
+        })
+      : undefined
+  );
+
   const wss = new WebSocketServer({ noServer: true });
   const checks = new Map<string, Promise<number | null>>();
   const matchSockets = new Map<string, Set<WebSocket>>();
@@ -73,12 +91,44 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
     }
   }
 
-  function publishCommentary(matchId: string, seq: number, commentary: string) {
+  function deliverCommentaryLocally(matchId: string, seq: number, commentary: string) {
     broadcastJson(matchId, JSON.stringify({ type: "commentary", matchId, seq, commentary }));
   }
 
-  function publishChat(matchId: string, message: unknown) {
+  function deliverChatLocally(matchId: string, message: unknown) {
     broadcastJson(matchId, JSON.stringify({ type: "chat", matchId, message }));
+  }
+
+  const unsubscribePubSub = pubsub?.subscribe((event: MatchPubSubEvent) => {
+    if (event.originId === pubsub.originId) return;
+    if (event.kind === "ball") {
+      feed.publish(event.matchId, event.ball);
+    } else if (event.kind === "commentary") {
+      deliverCommentaryLocally(event.matchId, event.seq, event.commentary);
+    } else if (event.kind === "chat") {
+      deliverChatLocally(event.matchId, event.message);
+    }
+  });
+
+  function publish(matchId: string, ball: { matchId: string; seq: number }) {
+    feed.publish(matchId, ball);
+    pubsub?.publish({ kind: "ball", originId: pubsub.originId, matchId, ball });
+  }
+
+  function publishCommentary(matchId: string, seq: number, commentary: string) {
+    deliverCommentaryLocally(matchId, seq, commentary);
+    pubsub?.publish({
+      kind: "commentary",
+      originId: pubsub.originId,
+      matchId,
+      seq,
+      commentary,
+    });
+  }
+
+  function publishChat(matchId: string, message: unknown) {
+    deliverChatLocally(matchId, message);
+    pubsub?.publish({ kind: "chat", originId: pubsub.originId, matchId, message });
   }
 
   function upgrade(request: import("node:http").IncomingMessage, socket: import("node:stream").Duplex, head: Buffer) {
@@ -121,11 +171,15 @@ export function attachBallWebSocket(server: Server, options: Options = {}) {
   async function stop() {
     stopped = true;
     server.off("upgrade", upgrade);
+    unsubscribePubSub?.();
+    if (ownsPubSub) {
+      await pubsub?.close();
+    }
     matchSockets.clear();
     for (const ws of wss.clients) ws.terminate();
     await feed.stop();
     await new Promise<void>((resolve) => wss.close(() => resolve()));
   }
 
-  return Object.assign(stop, { publish: feed.publish, publishCommentary, publishChat });
+  return Object.assign(stop, { publish, publishCommentary, publishChat });
 }

@@ -55,8 +55,9 @@ const handleServiceError: ErrorRequestHandler = (error: unknown, _req, res, next
 };
 app.use(handleServiceError);
 
+const instanceId = process.env["INSTANCE_ID"]?.trim() || "single";
 const server = app.listen(port, () => {
-  console.log(`Krikbuzz backend running on http://localhost:${port}`);
+  console.log(`Krikbuzz backend [${instanceId}] running on http://localhost:${port}`);
   stopSimulator = startBallSimulator(onBallCommitted);
 });
 stopWebSocket = attachBallWebSocket(server);
