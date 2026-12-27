@@ -240,3 +240,75 @@ def moderate_message(text: str) -> tuple[bool, str, str]:
     except Exception as exc:
         print(f"[AI] Gemini moderation failed: {exc}")
         return True, "", "fallback"
+
+
+def fallback_innings_summary(facts: dict[str, Any]) -> tuple[str, list[str]]:
+    """Deterministic innings summary + 3 highlights from exact stored stats."""
+    team = facts["battingTeam"]
+    bowling = facts["bowlingTeam"]
+    runs = facts["runs"]
+    wickets = facts["wickets"]
+    overs = facts["overs"]
+    rr = facts["runRate"]
+    top_over = facts.get("topOver")
+
+    summary = (
+        f"{team} finished Innings {facts['innings']} on {runs}/{wickets} "
+        f"in {overs} overs against {bowling} (run rate {rr})."
+    )
+    h1 = f"Final total: {runs}/{wickets} in {overs} overs at {rr} runs per over."
+    h2 = (
+        f"Boundary count: {facts['fours']} fours and {facts['sixes']} sixes "
+        f"({facts['dotBalls']} dot balls)."
+    )
+    if top_over:
+        h3 = (
+            f"Biggest over: Over {top_over['over']} produced {top_over['runs']} runs "
+            f"({facts['extras']} total extras)."
+        )
+    else:
+        h3 = f"Discipline: {facts['extras']} extras conceded ({facts['wides']} wides)."
+    return summary, [h1, h2, h3]
+
+
+def generate_innings_summary(facts: dict[str, Any]) -> tuple[str, list[str], str]:
+    """Generate a short summary and 3 highlights strictly from innings facts."""
+    fallback_sum, fallback_highlights = fallback_innings_summary(facts)
+    client = _get_client()
+    if client is None:
+        return fallback_sum, fallback_highlights, "fallback"
+
+    system_instruction = (
+        "You are Krikbuzz Live's cricket analyst. Given INNINGS_FACTS JSON, write a brief "
+        "1-sentence innings summary and EXACTLY 3 concise highlights (each under 18 words). "
+        "Use ONLY numbers and facts present in INNINGS_FACTS. NEVER invent player names. "
+        'Reply ONLY with strict JSON: {"summary": "...", "highlights": ["...", "...", "..."]}.'
+    )
+
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=f"INNINGS_FACTS:\n{json.dumps(facts)}",
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.3,
+                max_output_tokens=220,
+                response_mime_type="application/json",
+            ),
+        )
+        parsed = json.loads((response.text or "").strip())
+        summary = str(parsed.get("summary") or "").strip() or fallback_sum
+        raw_highlights = parsed.get("highlights")
+        highlights = (
+            [str(item).strip() for item in raw_highlights if str(item).strip()][:3]
+            if isinstance(raw_highlights, list)
+            else []
+        )
+        for fallback_item in fallback_highlights:
+            if len(highlights) >= 3:
+                break
+            highlights.append(fallback_item)
+        return summary, highlights[:3], "gemini"
+    except Exception as exc:
+        print(f"[AI] Gemini innings summary failed: {exc}")
+        return fallback_sum, fallback_highlights, "fallback"

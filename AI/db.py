@@ -1,4 +1,5 @@
 from typing import Any
+import uuid
 import psycopg   
 from psycopg.rows import dict_row   
 from config import DATABASE_URL
@@ -203,3 +204,129 @@ def build_match_facts(match: dict[str, Any], balls: list[dict[str, Any]]) -> dic
             "because player-level data is not available."
         ),
     }
+
+
+def get_innings_balls(match_id: str, innings: int) -> list[dict[str, Any]]:
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                "seq", "runs", "extras", "wicket", "isLegal",
+                "innings", "over", "ballInOver", "event"
+            FROM "Ball"
+            WHERE "matchId" = %s AND "innings" = %s
+            ORDER BY "seq" ASC
+            """,
+            (match_id, innings),
+        )
+        return list(cur.fetchall())
+
+
+def build_innings_facts(
+    match: dict[str, Any], balls: list[dict[str, Any]], innings: int
+) -> dict[str, Any]:
+    batting_team = match["homeTeam"] if innings % 2 == 1 else match["awayTeam"]
+    bowling_team = match["awayTeam"] if innings % 2 == 1 else match["homeTeam"]
+
+    runs = 0
+    wickets = 0
+    legal_balls = 0
+    extras = 0
+    wides = 0
+    fours = 0
+    sixes = 0
+    dot_balls = 0
+    over_totals: dict[int, dict[str, int]] = {}
+    wicket_overs: list[str] = []
+
+    for ball in balls:
+        r = int(ball["runs"])
+        ex = int(ball["extras"])
+        wkt = bool(ball["wicket"])
+        legal = bool(ball["isLegal"])
+        ev = str(ball["event"] or "")
+        ov = int(ball["over"])
+
+        runs += r
+        extras += ex
+        if wkt:
+            wickets += 1
+            ball_num = int(ball["ballInOver"]) if legal else max(0, int(ball["ballInOver"]) - 1)
+            wicket_overs.append(f"{ov}.{ball_num}")
+        if legal:
+            legal_balls += 1
+        if ev == "WIDE":
+            wides += 1
+        if ev == "FOUR" or (legal and not wkt and r == 4 and ex == 0):
+            fours += 1
+        if ev == "SIX" or (legal and not wkt and r == 6 and ex == 0):
+            sixes += 1
+        if legal and not wkt and r == 0:
+            dot_balls += 1
+
+        entry = over_totals.setdefault(ov, {"over": ov + 1, "runs": 0, "wickets": 0})
+        entry["runs"] += r
+        if wkt:
+            entry["wickets"] += 1
+
+    overs = f"{legal_balls // 6}.{legal_balls % 6}"
+    run_rate = 0.0 if legal_balls == 0 else round(runs * 6 / legal_balls, 2)
+    top_over = max(over_totals.values(), key=lambda o: o["runs"], default=None)
+
+    return {
+        "matchId": match["id"],
+        "innings": innings,
+        "battingTeam": batting_team,
+        "bowlingTeam": bowling_team,
+        "format": match["format"],
+        "runs": runs,
+        "wickets": wickets,
+        "overs": overs,
+        "runRate": run_rate,
+        "fours": fours,
+        "sixes": sixes,
+        "extras": extras,
+        "wides": wides,
+        "dotBalls": dot_balls,
+        "topOver": top_over,
+        "wicketOvers": wicket_overs,
+    }
+
+
+def save_innings_summary(
+    match_id: str,
+    innings: int,
+    batting_team: str,
+    runs: int,
+    wickets: int,
+    overs: str,
+    summary: str,
+    highlights: list[str],
+) -> dict[str, Any]:
+    row_id = uuid.uuid4().hex
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO "InningsSummary" (
+                "id", "matchId", "innings", "battingTeam", "runs", "wickets",
+                "overs", "summary", "highlights"
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT ("matchId", "innings")
+            DO UPDATE SET
+                "battingTeam" = EXCLUDED."battingTeam",
+                "runs" = EXCLUDED."runs",
+                "wickets" = EXCLUDED."wickets",
+                "overs" = EXCLUDED."overs",
+                "summary" = EXCLUDED."summary",
+                "highlights" = EXCLUDED."highlights"
+            RETURNING
+                "id", "matchId", "innings", "battingTeam", "runs", "wickets",
+                "overs", "summary", "highlights", "createdAt"
+            """,
+            (row_id, match_id, innings, batting_team, runs, wickets, overs, summary, highlights),
+        )
+        saved = cur.fetchone()
+        conn.commit()
+    assert saved is not None
+    return dict(saved)
